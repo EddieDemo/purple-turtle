@@ -4,17 +4,17 @@
   'use strict';
 
   var KEY = 'purpleturtle.v1';
-  var VERSION = '1.0';
+  var VERSION = '1.7';
   var LB = 0.45359237;          // kg per lb
   var KCAL_PER_KG = 7700;       // approx. energy in 1 kg of body-weight change
-  var ALPHA = 0.1;              // trend smoothing: how much say each new weigh-in gets
-  var PACES = [['Gentle', 0.25], ['Steady', 0.5], ['Faster', 0.75]]; // kg per week
+  var ALPHA = 0.1;
+  var BETA = 0.05;              // faster trend: how quickly it learns your direction              // trend smoothing: how much say each new weigh-in gets
 
   // ======================================================================
   // State
   // ======================================================================
   function defaults() {
-    return { v: 1, profile: null, theme: 'auto', weights: [], skipped: '', ui: { range: '1m' } };
+    return { v: 1, profile: null, theme: 'auto', tone: 'calm', weights: [], skipped: '', ui: { range: '1m' } };
   }
   var S = load();
   function load() {
@@ -25,6 +25,7 @@
         s.weights = Array.isArray(s.weights) ? s.weights : [];
         s.ui = Object.assign(d.ui, s.ui || {});
         s.theme = s.theme || 'auto';
+        s.tone = s.tone || 'calm';
         return s;
       }
     } catch (e) {}
@@ -86,13 +87,21 @@
   // After a gap of n days the step is 1-(0.9^n), so missed days don't make the trend lag.
   function series() {
     var ws = S.weights.slice().sort(function (a, b) { return a.d < b.d ? -1 : 1; });
-    var out = [], t = null, prev = null;
+    var out = [], t = null, prev = null, L = null, b = 0;
     ws.forEach(function (w) {
       var d = dn(w.d);
-      if (t == null) t = w.kg;
-      else { var gap = Math.max(1, d - prev); t += (1 - Math.pow(1 - ALPHA, gap)) * (w.kg - t); }
+      if (t == null) { t = w.kg; L = w.kg; }
+      else {
+        var gap = Math.max(1, d - prev), a = 1 - Math.pow(1 - ALPHA, gap);
+        t += a * (w.kg - t);
+        // Faster-reacting (lag-corrected) trend: also tracks direction (b = kg per day),
+        // so it expects the change instead of trailing behind it.
+        var Lp = L + b * gap, Ln = Lp + a * (w.kg - Lp);
+        b += BETA * ((Ln - L) / gap - b);
+        L = Ln;
+      }
       prev = d;
-      out.push({ d: w.d, n: d, kg: w.kg, t: t });
+      out.push({ d: w.d, n: d, kg: w.kg, t: t, f: L });
     });
     return out;
   }
@@ -116,15 +125,21 @@
   // ======================================================================
   // UI helpers
   // ======================================================================
-  var TURTLE_PATHS =
-    '<path d="M5.5 21 L2.8 22.6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/>' +
-    '<rect x="8" y="19" width="4.4" height="6.5" rx="2.2" fill="currentColor"/>' +
-    '<rect x="19.6" y="19" width="4.4" height="6.5" rx="2.2" fill="currentColor"/>' +
-    '<path d="M25 18.5 C25 15.8 27.2 14.4 29 15.6 C30.6 16.7 30.2 19.6 27.8 20.6 L25 21 Z" fill="currentColor"/>' +
-    '<circle cx="28" cy="17.3" r="0.95" style="fill:var(--bg)"/>' +
-    '<path d="M4.5 21.5 C4.5 13 9.6 8.5 16 8.5 C22.4 8.5 27.5 13 27.5 21.5 Z" fill="currentColor"/>' +
-    '<path d="M4.5 21.5 H27.5" style="stroke:var(--bg)" stroke-width="1.6"/>';
-  function turtle(size) { return '<svg class="turtle" width="' + size + '" height="' + size + '" viewBox="0 0 32 32" aria-hidden="true">' + TURTLE_PATHS + '</svg>'; }
+  // The Purple Turtle mark (C2): shell and head floating, waves and eye cut out as real negative space.
+  // Sized by height; the width follows the drawing's proportions.
+  var T_VB = [3.0, 8.3, 28.8, 11.75], T_AR = T_VB[2] / T_VB[3];
+  var T_BODY = 'M3 23.5 C3 13.6 8.8 8.4 15.6 8.4 C20.6 8.4 23.9 11.3 25.3 14.6 C25.88 11.64 27.50 10.00 29.30 10.30 C31.20 10.60 31.70 13.00 30.70 14.80 C29.60 16.40 27.50 19.90 26.60 20.00 L26.60 24 L3 24 Z';
+  var T_CUT = 'M0 20.0 L3.26 20.0 C7.11 20.0 10.58 17.92 10.96 16.80 C11.16 17.92 12.95 20.0 14.93 20.0 C18.78 20.0 22.25 17.92 22.63 16.80 C22.83 17.92 24.62 20.0 26.60 20.0 L32 20.0 V32 H0 Z';
+  var T_EYE = [28.90, 12.80, 0.9];
+  var tid = 0;
+  function turtle(h) {
+    var id = 'tm' + (++tid), w = (h * T_AR).toFixed(1);
+    return '<svg class="turtle" width="' + w + '" height="' + h + '" viewBox="' + T_VB.join(' ') + '" aria-hidden="true"><defs><mask id="' + id + '" maskUnits="userSpaceOnUse" x="0" y="0" width="32" height="32">' +
+      '<rect width="32" height="32" fill="#fff"/><circle cx="' + T_EYE[0] + '" cy="' + T_EYE[1] + '" r="' + T_EYE[2] + '" fill="#000"/><path d="' + T_CUT + '" fill="#000"/></mask></defs>' +
+      '<path d="' + T_BODY + '" fill="currentColor" mask="url(#' + id + ')"/></svg>';
+  }
+  // Header lockup: the mark is optically matched to the capital P (6% taller than cap height, waterline on the baseline)
+  function lockup() { return '<span class="mark">' + turtle(17.8) + '</span>Purple Turtle'; }
   var I = {
     gear: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
     back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>',
@@ -183,7 +198,7 @@
   function setupForm() { return { name: '', units: 'kg', kg: null, goal: 'lose', target: null, pace: 0.5 }; }
   function viewSetup() {
     var f = form;
-    var h = '<div style="display:flex;flex-direction:column;gap:6px;padding-top:12px">' + turtle(44) +
+    var h = '<div style="display:flex;flex-direction:column;gap:6px;padding-top:12px">' + turtle(18) +
       '<h1 style="margin:8px 0 0;font-size:30px;font-weight:600;letter-spacing:-0.02em;line-height:1.1">Let’s get you set up</h1>' +
       '<p class="hint" style="font-size:15px">Takes 20 seconds. Everything stays on this phone.</p></div>';
     h += '<div class="field"><label class="lbl" for="nm">Your first name <span class="opt">(optional)</span></label><input id="nm" class="text" type="text" autocomplete="given-name" maxlength="30" value="' + esc(f.name) + '"></div>';
@@ -191,25 +206,62 @@
     h += '<div class="field"><span class="lbl">I want to</span>' + seg('setGoal', [['lose', 'Lose'], ['maintain', 'Maintain'], ['gain', 'Gain']], f.goal, true) + '</div>';
     if (f.goal !== 'maintain') {
       h += '<div class="field"><label class="lbl" for="gw">Goal weight <span class="opt">(optional)</span></label>' + wInput('gw', f.target, { units: f.units, size: 'small', label: 'Goal weight' }) + '</div>';
-      h += '<div class="field"><span class="lbl">Pace</span><div class="chips">' + PACES.map(function (p) {
-        return '<button type="button" class="chip" data-act="setPace" data-v="' + p[1] + '" aria-pressed="' + (f.pace === p[1]) + '"><b>' + p[0] + '</b><span class="num">' + paceLabel(p[1], f.units) + '</span></button>';
-      }).join('') + '</div><p class="hint">' + paceHint(f.goal, f.kg) + '</p></div>';
+      paceCtx['su-pace'] = { goal: f.goal, pace: f.pace, kg: f.kg, target: f.target, u: f.units };
+      h += '<div class="field"><span class="lbl">Pace</span>' + paceControl('su-pace', paceCtx['su-pace']) + '</div>';
     }
-    h += '<div style="flex:1;min-height:8px"></div><button type="button" class="btn" data-act="start">Start</button>';
+    h += '<div style="flex:1;min-height:8px"></div><button type="button" class="btn" data-act="start">Start</button>' +
+      '<p class="hint" style="text-align:center">Already use Purple Turtle? <label class="restore">Restore a backup<input type="file" accept="application/json,.json" data-change="import" class="hidden"></label></p>';
     return h;
   }
-  function paceLabel(kg, u) { return (u || units()) === 'kg' ? kg + ' kg/wk' : (Math.round(toLb(kg) * 10) / 10) + ' lb/wk'; }
-  function paceHint(goal, kg) {
-    if (goal === 'gain') return 'A slower pace keeps more of what you gain as muscle rather than fat.';
-    var base = 'Losing 0.5–1% of your bodyweight a week is a sensible pace.';
-    if (kg) { var u = form ? form.units : units(); var a = kg * 0.005, b = kg * 0.01; base += ' For you that’s about ' + (u === 'kg' ? a.toFixed(1) + '–' + b.toFixed(1) + ' kg' : toLb(a).toFixed(1) + '–' + toLb(b).toFixed(1) + ' lb') + '.'; }
-    return base;
+  // ---------------- Pace slider ----------------
+  // Limits and recommended zones (kg per week). Zones scale with the person's weight.
+  function paceLimits(goal) { return goal === 'gain' ? { min: 0.1, max: 0.5 } : { min: 0.1, max: 1.0 }; }
+  function paceZone(goal, kg) {
+    if (!kg) return null;
+    var z = goal === 'gain' ? [kg * 0.002, kg * 0.004] : [kg * 0.005, kg * 0.01], L = paceLimits(goal);
+    return [Math.max(L.min, Math.round(z[0] * 20) / 20), Math.min(L.max, Math.round(z[1] * 20) / 20)];
   }
+  function clampPace(goal, v) { var L = paceLimits(goal); return Math.min(L.max, Math.max(L.min, Math.round(v * 20) / 20)); }
+  function fmtDate(iso) { // adds the year when it isn't this year
+    var y = iso.slice(0, 4);
+    return fmtDay(iso) + (y !== todayISO().slice(0, 4) ? ' ' + y : '');
+  }
+  // ctx: { goal, pace, kg (current weight), target, u (units) }
+  function paceReadout(ctx) {
+    var u = ctx.u, v = ctx.pace;
+    var amount = u === 'kg' ? v.toFixed(2).replace(/0$/, '') + ' kg' : (Math.round(toLb(v) * 10) / 10) + ' lb';
+    var kcal = Math.round(v * KCAL_PER_KG / 7 / 50) * 50;
+    var bits = ['≈ ' + kcal.toLocaleString('en-GB') + ' kcal a day ' + (ctx.goal === 'gain' ? 'above' : 'below') + ' maintenance'];
+    if (ctx.kg && ctx.target != null && (ctx.target - ctx.kg) * (ctx.goal === 'gain' ? 1 : -1) > 0) {
+      var days = Math.abs(ctx.target - ctx.kg) / (v / 7);
+      bits.push('goal ' + (days > 3650 ? 'a long way off' : '≈ ' + fmtDate(isoOf(dn(todayISO()) + Math.ceil(days)))));
+    }
+    var z = paceZone(ctx.goal, ctx.kg), note = '';
+    if (z && v > z[1] + 1e-9) note = '<span class="pace-note">Faster than usually recommended</span>';
+    return '<div class="pace-big num">' + amount + ' <span>a week</span></div><div class="pace-sub">' + bits.join(' · ') + '</div>' + note;
+  }
+  function paceControl(id, ctx) {
+    var L = paceLimits(ctx.goal), z = paceZone(ctx.goal, ctx.kg), span = L.max - L.min;
+    function pos(v) { return 'calc(14px + (100% - 28px) * ' + ((v - L.min) / span).toFixed(4) + ')'; }
+    var lab = function (v) { return ctx.u === 'kg' ? v + ' kg' : (Math.round(toLb(v) * 10) / 10) + ' lb'; };
+    var h = '<div class="pace" id="' + id + '-wrap"><div class="pace-read" id="' + id + '-read" aria-live="polite">' + paceReadout(ctx) + '</div>';
+    h += '<div class="slider"><div class="base"></div>';
+    if (z) h += '<div class="zone" style="left:' + pos(z[0]) + ';width:calc((100% - 28px) * ' + ((z[1] - z[0]) / span).toFixed(4) + ')"></div>';
+    h += '<input id="' + id + '" type="range" min="' + L.min + '" max="' + L.max + '" step="0.05" value="' + clampPace(ctx.goal, ctx.pace) + '" data-pace="' + id + '" aria-label="Pace per week"></div>';
+    h += '<div class="slider-labels"><span>' + lab(L.min) + '</span>' +
+      (z ? '<span class="zl" style="left:' + pos((z[0] + z[1]) / 2) + '">Recommended</span>' : '') +
+      '<span>' + lab(L.max) + '</span></div>';
+    if (!z) h += '<p class="hint">Enter your weight to see the recommended range.</p>';
+    return h + '</div>';
+  }
+  var paceCtx = {}; // the context each slider was drawn with, for live updates while dragging
+
   function captureSetup() {
     if (!form) return;
     var n = document.getElementById('nm'); if (n) form.name = n.value.trim();
     var k = readW('cw', form.units); if (k != null) form.kg = k;
     if (document.getElementById(form.units === 'st' ? 'gw-st' : 'gw')) form.target = readW('gw', form.units);
+    var ps = document.getElementById('su-pace'); if (ps) form.pace = +ps.value;
   }
 
   // ---------------- Daily prompt ----------------
@@ -217,7 +269,7 @@
     var m = model(), name = S.profile && S.profile.name;
     var edit = promptMode === 'edit', existing = m && m.todayEntry ? m.todayEntry.kg : null;
     var last = m ? m.sr[m.sr.length - 1].kg : null;
-    var h = '<div class="prompt"><div style="display:flex;flex-direction:column;gap:16px">' + turtle(64) +
+    var h = '<div class="prompt"><div style="display:flex;flex-direction:column;gap:16px">' + turtle(26) +
       '<h1>' + (name ? 'Hi ' + esc(name) + ',' : 'Hi there,') + '<br><span>what’s your weight today?</span></h1></div>';
     h += '<div style="display:flex;flex-direction:column;gap:12px">' + wInput('tw', edit ? existing : null, { size: 'huge', strong: true, placeholder: last, label: 'Today’s weight' }) +
       '<button type="button" class="btn" data-act="saveToday">Save</button>' +
@@ -230,7 +282,7 @@
   function viewHome() {
     var m = model(), p = S.profile;
     var h = '<header class="head"><div style="display:flex;flex-direction:column;gap:2px"><span class="eyebrow">' + fmtDay(todayISO(), true) + '</span>' +
-      '<h1 class="brand">' + turtle(30) + 'Purple Turtle</h1></div>' +
+      '<h1 class="brand lockup">' + lockup() + '</h1></div>' +
       '<button type="button" class="iconbtn" data-act="settings" aria-label="Settings">' + I.gear + '</button></header>';
 
     if (m && m.todayEntry) h += '<div class="today"><span class="tick">' + I.check + '</span><span class="t">Today <b class="num">' + fmtW(m.todayEntry.kg) + '</b></span><button type="button" class="linkbtn" data-act="editToday">Edit</button></div>';
@@ -242,11 +294,17 @@
     var wc = m.weekChange, flat = wc != null && Math.abs(wc) < 0.05;
     var change = wc == null ? 'Weekly change appears after 7 days' : flat ? 'Steady this week' : (wc < 0 ? '↓ ' : '↑ ') + fmtDelta(wc) + ' this week';
     h += '<section class="card" style="padding:18px 16px 14px"><div class="hero-top"><div><div class="hero-label">Your trend</div><div class="hero-num num' + (units() === 'st' ? ' st' : '') + '">' + bigW(m.now) + '</div>' +
-      '<div class="hero-change' + (wc == null || flat ? ' flat' : '') + '">' + change + '</div></div>' +
-      seg('range', [['1m', '1M'], ['3m', '3M'], ['all', 'All']], S.ui.range) + '</div>';
+      '<div class="hero-change' + (wc == null || flat ? ' flat' : '') + '">' + change + '</div>' +
+      (S.fast && m.sr.length >= 2 ? '<div class="hero-fast"><i></i>Faster trend <b class="num">' + fmtW(m.sr[m.sr.length - 1].f) + '</b></div>' : '') + '</div></div>';
+    var said = turtleSays(m);
+    if (said) h += '<p class="say">' + turtle(8.5) + '<span>' + esc(said) + '</span></p>';
+    if (m.sr.length >= 2) h += '<div id="readout" class="readout' + (S.fast ? ' two' : '') + '">' + readoutIdle() + '</div>';
     h += chartHTML(m);
-    h += '<div class="legend"><span><i style="height:3px;border-radius:2px;background:var(--accent)"></i>Trend</span><span><i style="height:2px;background:var(--daily)"></i>Daily weigh-ins</span>' +
-      (p.goal === 'maintain' ? '<span><i style="border-top:2px dashed var(--goal)"></i>Steady</span>' : '<span><i style="border-top:2px dashed var(--goal)"></i>Your pace</span>') + '</div></section>';
+    h += '<div class="legend"><span><i style="height:3px;border-radius:2px;background:var(--accent)"></i>Trend</span>' + (S.fast ? '<span><i style="height:2px;border-radius:2px;background:var(--fast)"></i>Faster trend</span>' : '') + '<span><i style="height:2px;background:var(--daily)"></i>Daily weigh-ins</span>' +
+      (p.goal === 'maintain' ? '<span><i style="border-top:2px dashed var(--goal)"></i>Steady</span>' : '<span><i style="border-top:2px dashed var(--goal)"></i>Your pace</span>') +
+      (m.ratePerDay != null && m.sr.length >= 2 ? '<span><i style="border-top:3px dotted var(--accent);opacity:0.75"></i>Forecast</span>' : '') +
+      (p.goal !== 'maintain' && p.target != null ? '<span><i style="height:2px;background:var(--accent);opacity:0.45"></i>Goal</span>' : '') + '</div>' +
+      (m.sr.length >= 2 ? seg('range', [['2w', '2W'], ['1m', '1M'], ['3m', '3M'], ['all', 'All']], S.ui.range, true) : '') + '</section>';
 
     // Insights
     h += '<div class="grid2">';
@@ -255,9 +313,254 @@
     else h += '<div class="tile"><span class="k">Your eating</span><span class="v num">≈ ' + Math.abs(m.kcal).toLocaleString('en-GB') + ' kcal</span><span class="s">a day ' + (m.kcal > 0 ? 'below' : 'above') + ' maintenance</span></div>';
     h += goalTile(m, p);
     h += '</div>';
+    var bn = bounce(m);
+    if (bn != null) h += '<div class="tile"><span class="k">Your daily bounce</span><span class="v num">\u00b1 ' + fmtDelta(bn) + '</span><span class="s">Most days you\u2019re within this of your trend, so a jump this size is just normal day-to-day noise.</span></div>';
     h += '<p class="foot"><b>Trend</b> is your estimated true weight: a smoothed average that gives recent weigh-ins more say. Daily weight bounces around with water, salt and food.</p>';
     return h;
   }
+  // ======================================================================
+  // The turtle's one line: picks the situation, then the line for the chosen tone.
+  // It comments on the trend and reassures about single days. Never about the person.
+  // ======================================================================
+  var LINES = {
+    first:   ['Getting to know your trend. Give it a week to settle.', 'Welcome aboard! Your trend takes about a week to find its feet.', 'Early days. Even turtles need a minute to get going.'],
+    skipped: ['No weigh-in today, and that’s fine. One day doesn’t change the trend.', 'Day off from the scales? No problem, the trend’s still here.', 'Skipping today? I’ll pretend I didn’t notice.'],
+    back:    ['Welcome back. Your trend has caught up with the break.', 'Good to see you again! Your trend’s all caught up.', 'Oh, hello stranger. I kept your trend warm.'],
+    reached: ['You’ve reached your goal. Choose what’s next in settings whenever you’re ready.', 'Goal reached! That took patience. Set a new one whenever you like.', 'Goal reached. The tortoise beats the hare again.'],
+    jumpUp:  ['Up {d} since your last weigh-in. That’s mostly water, food and salt. The trend barely moved.', 'A {d} jump today? Totally normal. The trend’s taking it in its stride.', 'Up {d} overnight? Unless you swallowed a bowling ball, that’s water.'],
+    jumpDown:['Down {d} since your last weigh-in. Nice, but it’s mostly water. The trend is the one to trust.', 'Down {d} today! Enjoy it, but the trend tells the real story.', 'Down {d} overnight. Lovely, but let’s not get carried away.'],
+    near:    ['Less than {r} to go. Nearly there.', 'So close! Less than {r} to go.', 'Under {r} to go. I can almost see the finish line from here, and I’m very short.'],
+    halfway: ['You’re past halfway to your goal.', 'Halfway there! Look how far you’ve come.', 'Halfway. Turtles always get there in the end.'],
+    steady:  ['Holding steady. That’s exactly the plan.', 'Rock steady this week. Nicely done.', 'Steady as a turtle on a sunny rock.'],
+    drift:   ['Your trend drifted {dir} {d} this week. Worth keeping an eye on.', 'A little drift {dir} this week. Easy to nudge back.', 'Bit of a drift {dir} this week. Nothing a turtle can’t handle.'],
+    wrongWay:['Your trend moved {dir} {d} this week. One week is just one week.', 'A small step back this week. It happens to everyone, and next week is a new one.', 'Wrong way this week? Turtles reverse sometimes too. Then they carry on.'],
+    flat:    ['A flat week. Plateaus are normal, and they rarely last.', 'A quiet week. Plateaus come and go, so keep going.', 'Flat week. Even turtles stop for a snack.'],
+    fastLose:['A bit quicker than your chosen pace. A gentler pace is easier to keep up.', 'Ahead of schedule! There’s no need to rush, though.', 'Easy there, hare. This is a turtle app.'],
+    fastGain:['Gaining a bit faster than planned. A slower pace keeps more of it lean.', 'Ahead of schedule! A slower pace keeps gains leaner, though.', 'Easy there, hare. This is a turtle app.'],
+    slower:  ['Moving the right way, a little slower than planned. Still progress.', 'Heading the right way! Slow progress is still progress.', 'Slower than planned, but you’re a turtle. It’s on brand.'],
+    onPace:  ['Right on pace. Slow and steady.', 'Right on track this week. Lovely stuff.', 'Bang on pace. The hare is getting nervous.']
+  };
+  // ======================================================================
+  // Fun comparisons: "you've lost the equivalent of 333 teabags".
+  // Weights in grams, kept to well-known values. Comparisons use the trend, rounded down,
+  // only in the direction the person wants, and never compare their whole body to anything.
+  // ======================================================================
+  function I_(id, cat, g, one, many, quip, extra) { var o = { id: id, cat: cat, g: g, one: one, many: many, quip: quip }; if (extra) for (var k in extra) o[k] = extra[k]; return o; }
+  var F = { food: true }, DEC = { food: true, months: [11] }, OCT = { food: true, months: [9] }, DRINK = { drink: true };
+  var ITEMS = [
+    // Very British
+    I_('teabag', 'british', 3, 'a teabag', 'teabags', 'Put the kettle on.'),
+    I_('pound', 'british', 8.75, 'a pound coin', 'pound coins', 'Shame it doesn’t pay out.'),
+    I_('penny', 'british', 3.56, 'a penny', 'pennies', 'Every penny counts.'),
+    I_('jaffa', 'british', 12.2, 'a Jaffa Cake', 'Jaffa Cakes', 'Cake or biscuit, it still counts.', F),
+    I_('digestive', 'british', 15, 'a digestive', 'digestive biscuits', 'Undunked.', F),
+    I_('sprout', 'british', 15, 'a Brussels sprout', 'Brussels sprouts', 'Nobody will miss them.', F),
+    I_('beans', 'british', 470, 'a tin of baked beans', 'tins of baked beans', 'Tin and all.', F),
+    I_('milk', 'british', 590, 'a pint of milk', 'pints of milk', 'Semi-skimmed, naturally.', F),
+    I_('sugar', 'british', 1000, 'a bag of sugar', 'bags of sugar', 'Sweet.', F),
+    I_('flour', 'british', 1500, 'a bag of flour', 'bags of flour', 'Bake Off approved.', F),
+    I_('brick', 'british', 3000, 'a house brick', 'house bricks', 'Solid work.'),
+    I_('turkey', 'british', 5000, 'a Christmas turkey', 'Christmas turkeys', 'Gobble gobble.', DEC),
+    // Sweets & snacks
+    I_('freddo', 'snack', 18, 'a Freddo', 'Freddos', 'Ribbit.', F),
+    I_('kitkat', 'snack', 41.5, 'a four-finger KitKat', 'four-finger KitKats', 'Have a break.', F),
+    I_('mars', 'snack', 51, 'a Mars bar', 'Mars bars', 'Out of this world.', F),
+    I_('bigmac', 'snack', 220, 'a Big Mac', 'Big Macs', 'Hold the pickles.', F),
+    I_('toblerone', 'snack', 360, 'a big Toblerone', 'big Toblerones', 'Mind the gaps.', F),
+    I_('coke', 'snack', 355, 'a can of Coke', 'cans of Coke', 'Fizzy.', F),
+    I_('egg', 'snack', 58, 'an egg', 'eggs', 'Eggs-cellent.', F),
+    I_('banana', 'snack', 120, 'a banana', 'bananas', 'Very a-peeling.', F),
+    I_('pineapple', 'snack', 1500, 'a pineapple', 'pineapples', 'Fine-apple.', F),
+    I_('watermelon', 'snack', 3000, 'a small watermelon', 'small watermelons', 'One in a melon.', F),
+    I_('pumpkin', 'snack', 5000, 'a Halloween pumpkin', 'Halloween pumpkins', 'Spooky.', OCT),
+    I_('parmesan', 'snack', 38000, 'a whole wheel of Parmesan', 'wheels of Parmesan', 'Grate work.', F),
+    I_('water', 'snack', 1000, 'a litre of water', 'litres of water', 'Stay hydrated.'),
+    // Sport
+    I_('golf', 'sport', 46, 'a golf ball', 'golf balls', 'Fore!'),
+    I_('dart', 'sport', 22, 'a dart', 'darts', 'One hundred and eighty!'),
+    I_('tennis', 'sport', 58, 'a tennis ball', 'tennis balls', 'Wimbledon would be proud.'),
+    I_('cricket', 'sport', 160, 'a cricket ball', 'cricket balls', 'Howzat!'),
+    I_('volleyball', 'sport', 270, 'a volleyball', 'volleyballs', 'Wilson would be proud.'),
+    I_('football', 'sport', 430, 'a football', 'footballs', 'Back of the net.'),
+    I_('pin', 'sport', 1600, 'a bowling pin', 'bowling pins', 'Strike!'),
+    I_('shotput', 'sport', 7260, 'an Olympic shot put', 'Olympic shot puts', 'Heavy stuff.'),
+    I_('kettlebell', 'sport', 16000, 'a 16 kg kettlebell', '16 kg kettlebells', 'Gym-bro approved.'),
+    I_('barbell', 'sport', 20000, 'an Olympic barbell', 'Olympic barbells', 'Rack it.'),
+    // Trophies & treasure
+    I_('medal', 'trophy', 530, 'an Olympic gold medal', 'Olympic gold medals', 'Top of the podium.'),
+    I_('isc', 'trophy', 1060, 'the Imperial State Crown', 'Imperial State Crowns', 'Fit for a king.'),
+    I_('stedward', 'trophy', 2230, 'St Edward’s Crown', 'St Edward’s Crowns', 'Coronation-worthy.'),
+    I_('oscar', 'trophy', 3860, 'an Oscar statuette', 'Oscar statuettes', 'Prepare your speech.'),
+    I_('worldcup', 'trophy', 6175, 'the FIFA World Cup trophy', 'FIFA World Cup trophies', 'Lift it above your head.'),
+    I_('facup', 'trophy', 6300, 'the FA Cup', 'FA Cups', 'Magic of the cup.'),
+    I_('goldbar', 'trophy', 12400, 'a bank-vault gold bar', 'bank-vault gold bars', 'Pure gold.'),
+    I_('stanley', 'trophy', 15500, 'the Stanley Cup', 'Stanley Cups', 'Heavier than it looks.'),
+    // Animals
+    I_('owl', 'animal', 350, 'a barn owl', 'barn owls', 'Twit-twoo.'),
+    I_('squirrel', 'animal', 500, 'a grey squirrel', 'grey squirrels', 'Nuts.'),
+    I_('hedgehog', 'animal', 1000, 'a hedgehog', 'hedgehogs', 'Spiky.'),
+    I_('guineapig', 'animal', 1000, 'a guinea pig', 'guinea pigs', 'Squeak.'),
+    I_('chihuahua', 'animal', 2000, 'a chihuahua', 'chihuahuas', 'Tiny but mighty.'),
+    I_('rabbit', 'animal', 2000, 'a pet rabbit', 'pet rabbits', 'Hop to it.'),
+    I_('chicken', 'animal', 2500, 'a chicken', 'chickens', 'Cluck.'),
+    I_('cat', 'animal', 4000, 'a house cat', 'house cats', 'Purr-fect.'),
+    I_('pug', 'animal', 7000, 'a pug', 'pugs', 'Snort.'),
+    I_('swan', 'animal', 11000, 'a swan', 'swans', 'Graceful.'),
+    I_('corgi', 'animal', 12000, 'a corgi', 'corgis', 'Royally good.'),
+    I_('penguin', 'animal', 13000, 'a king penguin', 'king penguins', 'Very dapper.'),
+    I_('labrador', 'animal', 30000, 'a Labrador', 'Labradors', 'Good boy.'),
+    // Toys, tech & everyday
+    I_('lego', 'tech', 2.32, 'a Lego brick', 'Lego bricks', 'Mind your feet.'),
+    I_('paperclip', 'tech', 1, 'a paperclip', 'paperclips', 'Very organised.'),
+    I_('a4', 'tech', 5, 'a sheet of A4', 'sheets of A4', 'Very office.'),
+    I_('rubik', 'tech', 100, 'a Rubik’s Cube', 'Rubik’s Cubes', 'Solved.'),
+    I_('vinyl', 'tech', 180, 'a vinyl LP', 'vinyl LPs', 'Spin it.'),
+    I_('phone', 'tech', 200, 'a smartphone', 'smartphones', 'No signal required.'),
+    I_('switch', 'tech', 400, 'a Nintendo Switch', 'Nintendo Switches', 'Game on.'),
+    I_('macbook', 'tech', 1240, 'a MacBook Air', 'MacBook Airs', 'Light work.'),
+    I_('ream', 'tech', 2500, 'a ream of A4 paper', 'reams of A4 paper', 'Printer not included.'),
+    I_('ps5', 'tech', 4500, 'an original PS5', 'original PS5s', 'Player one ready.'),
+    I_('tyre', 'tech', 10000, 'a car tyre', 'car tyres', 'Tyre-lessly done.'),
+    I_('microwave', 'tech', 12000, 'a microwave', 'microwaves', 'Ping!'),
+    I_('suitcase', 'tech', 23000, 'a suitcase at the airline limit', 'suitcases at the airline limit', 'No excess baggage.'),
+    I_('cement', 'tech', 25000, 'a bag of cement', 'bags of cement', 'Rock solid.'),
+    // Drinks (off by default)
+    I_('pint', 'drink', 570, 'a pint of beer', 'pints of beer', 'Last orders.', DRINK),
+    I_('vodka', 'drink', 1200, 'a 70 cl bottle of vodka', '70 cl bottles of vodka', 'Neat.', DRINK),
+    I_('wine', 'drink', 1250, 'a bottle of wine', 'bottles of wine', 'Cheers.', DRINK)
+  ];
+  // Pro boxing divisions: upper limit in kg
+  var DIVISIONS = [['minimumweight', 47.6], ['light flyweight', 49.0], ['flyweight', 50.8], ['bantamweight', 53.5], ['super bantamweight', 55.3],
+    ['featherweight', 57.2], ['super featherweight', 59.0], ['lightweight', 61.2], ['super lightweight', 63.5], ['welterweight', 66.7],
+    ['super welterweight', 69.9], ['middleweight', 72.6], ['super middleweight', 76.2], ['light heavyweight', 79.4], ['cruiserweight', 90.7], ['heavyweight', 1e9]];
+  function division(kg) { for (var i = 0; i < DIVISIONS.length; i++) if (kg <= DIVISIONS[i][1]) return i; return DIVISIONS.length - 1; }
+  function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+  function hash(n) { n = (n ^ 61) ^ (n >>> 16); n = n + (n << 3); n = n ^ (n >>> 4); n = Math.imul(n, 0x27d4eb2d); n = n ^ (n >>> 15); return Math.abs(n); }
+  function itemAllowed(it) {
+    if (it.drink && !S.drinkFun) return false;
+    if (it.food && S.foodFun === false) return false;
+    if (it.months && it.months.indexOf(new Date().getMonth()) < 0) return false;
+    return true;
+  }
+  // Pick an item whose count is a nice whole number for this many kg
+  function pickItem(kg, seed, excludeId) {
+    var c = ITEMS.filter(function (it) {
+      if (!itemAllowed(it) || it.id === excludeId) return false;
+      var x = kg * 1000 / it.g, n = Math.floor(x);
+      if (n < 10 && x - n > 0.3) return false; // small counts must be close: no "a rabbit" for 1.8 rabbits
+      return it.g < 1000 ? n >= 2 && n <= 999 : n >= 1 && n <= 30;
+    });
+    if (!c.length) return null;
+    var it = c[hash(seed) % c.length];
+    return { it: it, n: Math.floor(kg * 1000 / it.g) };
+  }
+  function phrase(p) {
+    if (p.it.id === 'pound') return '£' + p.n.toLocaleString('en-GB') + ' in pound coins';
+    return p.n === 1 ? p.it.one : p.n.toLocaleString('en-GB') + ' ' + p.it.many;
+  }
+  var STEP = 0.5; // a new comparison every 0.5 kg of progress
+  // Progress in the wanted direction since the first weigh-in, and the day it last reached a new high
+  function progress(m) {
+    var p = S.profile, dir = p.goal === 'lose' ? -1 : p.goal === 'gain' ? 1 : 0;
+    if (!dir || m.sr.length < 2) return null;
+    var start = m.sr[0].t, best = 0, bestDay = null, bestLevel = 0;
+    m.sr.forEach(function (x) {
+      var ch = (x.t - start) * dir, lv = Math.floor(ch / STEP + 1e-9);
+      if (lv > bestLevel) { bestLevel = lv; bestDay = x.n; }
+      if (ch > best) best = ch;
+    });
+    var now = (m.now - start) * dir;
+    return { dir: dir, now: now, level: bestLevel, day: bestDay, since: m.sr[0].d, start: start };
+  }
+  function comparisonFor(m, pr) { // the comparison for the latest milestone
+    if (!pr || pr.level < 1 || pr.now < STEP) return null;
+    var prev = pickItem(Math.max(STEP, (pr.level - 1) * STEP), pr.level - 1 + m.first);
+    return pickItem(pr.now, pr.level + m.first, prev && prev.it.id);
+  }
+  function funLine(m, toneIdx) {
+    var pr = progress(m); if (!pr) return null;
+    var verb = pr.dir < 0 ? 'lost' : 'gained', since = fmtDay(pr.since);
+    // Boxing division milestone (gaining: any tone; losing: Cheeky only)
+    var sr = m.sr, recent = sr.filter(function (x) { return x.n >= m.today - 2; });
+    if (recent.length && sr.length > recent.length) {
+      var before = division(sr[sr.length - recent.length - 1].t), nowDiv = division(m.now);
+      var moved = (nowDiv - before) * pr.dir > 0;
+      if (moved && (pr.dir > 0 || toneIdx === 2)) {
+        var name = DIVISIONS[nowDiv][0], nb = DIVISIONS[nowDiv + pr.dir], away = null;
+        if (pr.dir > 0 && nb) away = fmtDelta(DIVISIONS[nowDiv][1] - m.now + 0.05);
+        if (pr.dir < 0) return 'You’ve just moved down to ' + name + '. Float like a butterfly.';
+        return [
+          'If you were a pro boxer, you’d have just moved up to ' + name + '.' + (away ? ' ' + cap(nb[0]) + ' is ' + away + ' away.' : ''),
+          'You’ve just moved up to ' + name + '! (Boxing-wise, at least.)',
+          'Welcome to ' + name + '.' + (away ? ' ' + cap(nb[0]) + ' is ' + away + ' away.' : ' The big leagues.')
+        ][toneIdx];
+      }
+    }
+    // Object milestone: shown for two days after the trend reaches a new 0.5 kg step
+    if (pr.day != null && m.today - pr.day <= 2) {
+      var p = comparisonFor(m, pr); if (!p) return null;
+      var ph = phrase(p);
+      return [
+        'Since ' + since + ' you’ve ' + verb + ' the equivalent of ' + ph + '.',
+        'You’ve ' + verb + ' the equivalent of ' + ph + ' since ' + since + '! ' + p.it.quip,
+        'That’s ' + ph + ' ' + verb + ' since ' + since + '. ' + p.it.quip
+      ][toneIdx];
+    }
+    return null;
+  }
+  // Looking ahead: "At this pace you'll have gained another hedgehog by Christmas"
+  function aheadLine(m, toneIdx) {
+    var pr = progress(m); if (!pr || m.ratePerDay == null || m.ratePerDay * pr.dir <= 0) return null;
+    var y = new Date().getFullYear(), xmas = Math.round(Date.UTC(y, 11, 25) / 864e5), days, when;
+    if (xmas - m.today >= 7 && xmas - m.today <= 60) { days = xmas - m.today; when = 'by Christmas'; }
+    else { days = 28; when = 'in four weeks'; }
+    var p = pickItem(Math.abs(m.ratePerDay) * days, m.today, null); if (!p) return null;
+    var verb = pr.dir < 0 ? 'lost' : 'gained';
+    return ['At this pace you’ll have ' + verb + ' another ' + phrase(p) + ' ' + when + '.',
+      'At this pace you’ll have ' + verb + ' another ' + phrase(p) + ' ' + when + '!',
+      'At this pace, another ' + phrase(p) + ' ' + when + '. ' + p.it.quip][toneIdx];
+  }
+  // For the share image: the latest milestone comparison, however long ago
+  function shareComparison(m) {
+    var pr = progress(m), p = comparisonFor(m, pr); if (!p) return null;
+    var who = S.profile.name ? S.profile.name + ' has' : 'I’ve';
+    return who + ' ' + (pr.dir < 0 ? 'lost' : 'gained') + ' ' + phrase(p) + ' since ' + fmtDay(pr.since);
+  }
+
+  var TONES = { calm: 0, cheerful: 1, cheeky: 2 };
+  function turtleSays(m) {
+    var tone = S.tone || 'calm'; if (tone === 'off' || !m) return null;
+    var p = S.profile, dir = p.goal === 'lose' ? -1 : p.goal === 'gain' ? 1 : 0;
+    var sr = m.sr, today = m.today, wc = m.weekChange, key = null, vars = {};
+    var te = m.todayEntry, prev = null;
+    for (var i = sr.length - 1; i >= 0; i--) { if (sr[i].n < today) { prev = sr[i]; break; } }
+    var hasGoal = dir && p.target != null, remaining = hasGoal ? (p.target - m.now) * dir : null;
+    if (today - m.first < 7 || wc == null) key = 'first';
+    else if (!te) key = 'skipped';
+    else if (hasGoal && remaining <= 0) key = 'reached';
+    else if (prev && today - prev.n >= 4) key = 'back';
+    else if (prev && today - prev.n <= 3 && Math.abs(te.kg - prev.kg) >= Math.max(0.6, bounce(m) || 0)) {
+      key = te.kg > prev.kg ? 'jumpUp' : 'jumpDown'; vars.d = fmtDelta(te.kg - prev.kg);
+    }
+    else if (hasGoal && remaining < 1) { key = 'near'; vars.r = units() === 'kg' ? '1 kg' : '2 lb'; }
+    else if (hasGoal && sr.length && Math.abs(p.target - sr[0].t) > 1) {
+      var done = (m.now - sr[0].t) / (p.target - sr[0].t);
+      if (done >= 0.5 && done < 0.6) key = 'halfway';
+    }
+    var ti = TONES[tone] != null ? TONES[tone] : 0;
+    if (!key || key === 'near' || key === 'halfway') { var fun = funLine(m, ti); if (fun) return fun; }
+    if (!key) {
+      if (!dir) { if (Math.abs(wc) < 0.15) key = 'steady'; else { key = 'drift'; vars.dir = wc > 0 ? 'up' : 'down'; vars.d = fmtDelta(wc); } }
+      else if (wc * dir < -0.05) { key = 'wrongWay'; vars.dir = wc > 0 ? 'up' : 'down'; vars.d = fmtDelta(wc); }
+      else if (Math.abs(wc) < 0.05) key = 'flat';
+      else if (Math.abs(wc) > p.pace * 1.4) key = dir < 0 ? 'fastLose' : 'fastGain';
+      else if (Math.abs(wc) < p.pace * 0.6) key = 'slower';
+      else key = 'onPace';
+    }
+    if ((key === 'onPace' || key === 'slower') && today % 2 === 1) { var ah = aheadLine(m, ti); if (ah) return ah; }
+    return LINES[key][ti].replace(/\{(\w+)\}/g, function (_, k) { return vars[k] || ''; });
+  }
+
   function goalTile(m, p) {
     var dir = p.goal === 'lose' ? -1 : p.goal === 'gain' ? 1 : 0;
     if (!dir) {
@@ -274,8 +577,9 @@
     var rate = m.ratePerDay, days, how;
     if (rate != null && rate * dir > 0.02 / 7) { days = remaining / rate; how = 'at your current pace'; }
     else { days = Math.abs(remaining) / (p.pace / 7); how = 'at your chosen pace'; }
-    var when = days > 3650 ? 'A long way off' : '≈ ' + fmtDay(isoOf(m.today + Math.ceil(days)));
-    return '<div class="tile"><span class="k">' + label + '</span><span class="v num">' + when + '</span><span class="s">' + how + '</span></div>';
+    var iso = isoOf(m.today + Math.ceil(days)), when = days > 3650 ? 'A long way off' : '≈ ' + fmtDate(iso);
+    if (days > 365 && days <= 3650) how = 'over a year away ' + how;
+    return '<div class="tile"><span class="k">' + label + '</span><span class="v num' + (when.length > 9 ? ' long' : '') + '">' + when + '</span><span class="s">' + how + '</span></div>';
   }
 
   // ---------------- Chart ----------------
@@ -285,49 +589,190 @@
     return String(Math.round(v * 10) / 10);
   }
   function niceStep(range, target) {
-    var steps = [0.1, 0.2, 0.25, 0.5, 1, 2, 2.5, 5, 10, 20, 25, 50];
+    var steps = units() === 'st' ? [0.5, 1, 2, 7, 14, 28, 56] : [0.1, 0.2, 0.25, 0.5, 1, 2, 2.5, 5, 10, 20, 25, 50];
     for (var i = 0; i < steps.length; i++) if (range / steps[i] <= target) return steps[i];
     return 100;
   }
+  // Calendar gridlines: Mondays for short views, 1st of the month (or quarter) for longer ones
+  function xTicks(xMin, xMax, rk) {
+    var out = [], d;
+    function dow(n) { return new Date(n * 864e5).getUTCDay(); }
+    if (rk === '2w' || rk === '1m') {
+      for (d = xMin; d <= xMax; d++) if (dow(d) === 1) out.push({ n: d, label: fmtDay(isoOf(d)) });
+      return out;
+    }
+    var quarters = rk === 'all' && xMax - xMin > 240, step = quarters ? 3 : 1;
+    var t0 = new Date(xMin * 864e5), y = t0.getUTCFullYear(), mo = t0.getUTCMonth() + 1;
+    if (quarters) mo = Math.ceil(mo / 3) * 3;
+    var first = true;
+    for (var guard = 0; guard < 200; guard++) {
+      if (mo > 11) { y += Math.floor(mo / 12); mo = mo % 12; }
+      var n = Math.round(Date.UTC(y, mo, 1) / 864e5);
+      if (n > xMax) break;
+      if (n >= xMin) { out.push({ n: n, label: MONTHS[mo] + (mo === 0 || (first && rk === 'all') ? ' ' + String(y).slice(2) : '') }); first = false; }
+      mo += step;
+    }
+    return out;
+  }
   function chartData(m, rangeKey) {
-    var span = { '1m': 30, '3m': 91, 'all': 100000 }[rangeKey];
-    var xMax = m.today, xMin = Math.max(m.first, m.today - span);
-    if (xMax - xMin < 6) xMin = xMax - 6;
+    var span = { '2w': 14, '1m': 30, '3m': 91, 'all': 100000 }[rangeKey] || 30;
+    var today = m.today, xMin = Math.max(m.first, today - span);
+    if (today - xMin < 6) xMin = today - 6;
     var pts = m.sr.filter(function (x) { return x.n >= xMin; });
     var p = S.profile, dir = p.goal === 'lose' ? -1 : p.goal === 'gain' ? 1 : 0;
+    var goal = dir && p.target != null ? p.target : null;
+    // Forecast: carry the current trend forward. In "All", run it to the goal (up to a year).
+    var fc = null, rate = m.ratePerDay;
+    if (rate != null && pts.length >= 2) {
+      var days = null, reached = false;
+      if (rangeKey === 'all' && goal != null && (goal - m.now) * rate > 0) {
+        days = (goal - m.now) / rate;
+        if (days <= 365) reached = true; else days = null;
+      }
+      if (days == null) days = rangeKey === '2w' ? 4 : rangeKey === '1m' ? 7 : rangeKey === '3m' ? 21 : Math.max(14, Math.round((today - xMin) * 0.25));
+      days = Math.max(1, Math.ceil(days));
+      fc = { x0: today, y0: m.now, x1: today + days, y1: reached ? goal : m.now + rate * days, reached: reached };
+    }
+    var xMax = fc ? fc.x1 : today;
     var startT = trendAt(m.sr, xMin); if (startT == null) startT = m.sr[0].t;
     var paceStartX = Math.max(xMin, m.first);
     var pace = [[paceStartX, startT], [xMax, startT + dir * p.pace / 7 * (xMax - paceStartX)]];
-    return { xMin: xMin, xMax: xMax, pts: pts, pace: pace };
+    return { xMin: xMin, xMax: xMax, today: today, pts: pts, pace: pace, goal: goal, fc: fc };
   }
+  var CH = null; // last drawn chart geometry, for touch-to-explore
   function chartHTML(m) {
-    if (m.sr.length < 2) return '<p class="empty">Your chart appears after a couple of weigh-ins.</p>';
-    var c = chartData(m, S.ui.range), W = 350, H = 196, PL = units() === 'st' ? 44 : 36, PR = 8, PT = 12, PB = 22;
+    if (m.sr.length < 2) { CH = null; return '<p class="empty">Your chart appears after a couple of weigh-ins.</p>'; }
+    var rk = S.ui.range, c = chartData(m, rk), W = 350, H = 196, PL = units() === 'st' ? 44 : 36, PR = 8, PT = 14, PB = 22;
     var ys = [];
-    c.pts.forEach(function (x) { ys.push(dispNum(x.kg), dispNum(x.t)); });
-    c.pace.forEach(function (q) { ys.push(dispNum(q[1])); });
+    c.pts.forEach(function (x) { ys.push(dispNum(x.kg), dispNum(x.t)); if (S.fast) ys.push(dispNum(x.f)); });
+    if (c.fc) ys.push(dispNum(c.fc.y1));
+    var dlo = Math.min.apply(null, ys), dhi = Math.max.apply(null, ys);
+    // Only stretch the axis for the goal when it's close (or in "All"); otherwise point to it from the edge.
+    var goalIn = false, goalEdge = null;
+    if (c.goal != null) {
+      var g = dispNum(c.goal), dist = g > dhi ? g - dhi : g < dlo ? dlo - g : 0;
+      if (rk === 'all' || dist <= Math.max((dhi - dlo) * 0.5, units() === 'kg' ? 0.5 : 1)) { goalIn = true; ys.push(g); }
+      else goalEdge = g > dhi ? 'top' : 'bottom';
+    }
     var lo = Math.min.apply(null, ys), hi = Math.max.apply(null, ys);
+    // keep the pace line in view only where it doesn't flatten the data
+    c.pace.forEach(function (q) { var v = dispNum(q[1]); if (v >= lo - (hi - lo) * 0.25 && v <= hi + (hi - lo) * 0.25) { lo = Math.min(lo, v); hi = Math.max(hi, v); } });
+    if (rk === '2w') { var need = units() === 'kg' ? 2 : 4.4; if (hi - lo < need) { var mid = (hi + lo) / 2; lo = mid - need / 2; hi = mid + need / 2; } }
     var padY = Math.max((hi - lo) * 0.1, units() === 'kg' ? 0.3 : 0.6);
     lo -= padY; hi += padY;
     var step = niceStep(hi - lo, 5); lo = Math.floor(lo / step) * step; hi = Math.ceil(hi / step) * step;
     function X(n) { return PL + (n - c.xMin) / (c.xMax - c.xMin) * (W - PL - PR); }
     function Y(v) { return PT + (hi - v) / (hi - lo) * (H - PT - PB); }
-    var s = '<svg class="chart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Chart of daily weigh-ins and your trend">';
+    var s = '<svg id="chart" class="chart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Chart of daily weigh-ins, your trend' + (c.goal != null ? ' and your goal' : '') + '">';
+    s += '<defs><clipPath id="plot"><rect x="' + PL + '" y="0" width="' + (W - PL) + '" height="' + (H - PB + 2) + '"/></clipPath></defs>';
     for (var y = lo; y <= hi + 1e-9; y += step) {
       s += '<path d="M' + PL + ' ' + Y(y).toFixed(1) + 'H' + (W - PR) + '" stroke="var(--line)" stroke-width="1"/>';
       s += '<text x="0" y="' + (Y(y) + 3.5).toFixed(1) + '">' + axisLabel(y) + '</text>';
     }
-    [c.xMin, Math.round((c.xMin + c.xMax) / 2), c.xMax].forEach(function (n, i) {
-      s += '<text x="' + X(n).toFixed(1) + '" y="' + (H - 4) + '" text-anchor="' + ['start', 'middle', 'end'][i] + '">' + fmtDay(isoOf(n)) + '</text>';
+    var lastX = -1e9;
+    xTicks(c.xMin, c.xMax, rk).forEach(function (tk) {
+      var x = X(tk.n);
+      s += '<path d="M' + x.toFixed(1) + ' ' + PT + 'V' + (H - PB) + '" stroke="var(--line)" stroke-width="1"/>';
+      var hw = tk.label.length * 2.6, anchor = 'middle';
+      if (x - hw < PL - 2) anchor = 'start'; else if (x + hw > W) anchor = 'end';
+      if (x - lastX < hw * 2 + 8) return; // would collide with the previous label
+      lastX = x;
+      s += '<text x="' + x.toFixed(1) + '" y="' + (H - 4) + '" text-anchor="' + anchor + '">' + tk.label + '</text>';
     });
+    if (rk === '2w') for (var dd = c.xMin; dd <= c.xMax; dd++) s += '<path d="M' + X(dd).toFixed(1) + ' ' + (H - PB) + 'v4" stroke="var(--border)" stroke-width="1"/>';
+    if (c.fc) { // where real data ends and the forecast begins
+      var tx = X(c.today);
+      s += '<path d="M' + tx.toFixed(1) + ' ' + PT + 'V' + (H - PB) + '" stroke="var(--border)" stroke-width="1.5"/>';
+      s += '<text x="' + (tx + 4).toFixed(1) + '" y="' + (H - PB - 5) + '" style="font-size:10px;font-weight:600;fill:var(--muted)">Today</text>';
+    }
+    s += '<g clip-path="url(#plot)">';
+    // goal line
+    if (goalIn) {
+      var gy = Y(dispNum(c.goal));
+      s += '<path d="M' + PL + ' ' + gy.toFixed(1) + 'H' + (W - PR) + '" stroke="var(--accent)" stroke-opacity="0.45" stroke-width="1.5"/>';
+      var gl = c.fc && c.fc.reached; // forecast ends on the goal line: put the goal label on the left so they don't collide
+      s += '<text x="' + (gl ? PL + 4 : W - PR) + '" y="' + (gy - 5).toFixed(1) + '" text-anchor="' + (gl ? 'start' : 'end') + '" style="font-size:11px;font-weight:600;fill:var(--accent)">Goal ' + esc(fmtW(c.goal).replace('.0 ', ' ').replace(/\.0$/, '')) + '</text>';
+    }
+    // pace line
     s += '<path d="M' + X(c.pace[0][0]).toFixed(1) + ' ' + Y(dispNum(c.pace[0][1])).toFixed(1) + 'L' + X(c.pace[1][0]).toFixed(1) + ' ' + Y(dispNum(c.pace[1][1])).toFixed(1) + '" stroke="var(--goal)" stroke-width="1.5" stroke-dasharray="4 4" fill="none"/>';
     function path(key) { return c.pts.map(function (x, i) { return (i ? 'L' : 'M') + X(x.n).toFixed(1) + ' ' + Y(dispNum(x[key])).toFixed(1); }).join(''); }
-    s += '<path d="' + path('kg') + '" stroke="var(--daily)" stroke-width="1.5" fill="none" stroke-linejoin="round"/>';
+    if (rk === '2w') c.pts.forEach(function (x) { s += '<circle cx="' + X(x.n).toFixed(1) + '" cy="' + Y(dispNum(x.kg)).toFixed(1) + '" r="3" fill="var(--daily)"/>'; });
+    else s += '<path d="' + path('kg') + '" stroke="var(--daily)" stroke-width="1.5" fill="none" stroke-linejoin="round"/>';
+    // forecast
+    if (c.fc) {
+      var fx1 = X(c.fc.x1), fy1 = Y(dispNum(c.fc.y1));
+      s += '<path d="M' + X(c.fc.x0).toFixed(1) + ' ' + Y(dispNum(c.fc.y0)).toFixed(1) + 'L' + fx1.toFixed(1) + ' ' + fy1.toFixed(1) + '" stroke="var(--accent)" stroke-opacity="0.75" stroke-width="3" stroke-dasharray="0.5 6" stroke-linecap="round" fill="none"/>';
+      if (c.fc.reached) {
+        s += '<circle cx="' + fx1.toFixed(1) + '" cy="' + fy1.toFixed(1) + '" r="4.5" fill="var(--surface)" stroke="var(--accent)" stroke-width="2"/>';
+        s += '<text x="' + (fx1 - 8).toFixed(1) + '" y="' + (fy1 + (c.fc.y1 > m.now ? 18 : -10)).toFixed(1) + '" text-anchor="end" style="font-size:11px;font-weight:600;fill:var(--accent);stroke:var(--surface);stroke-width:4px;stroke-linejoin:round;paint-order:stroke">≈ ' + fmtDate(isoOf(c.fc.x1)) + '</text>';
+      }
+    }
+    if (S.fast) {
+      var fl = c.pts[c.pts.length - 1];
+      s += '<path d="' + path('f') + '" stroke="var(--fast)" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round"/>';
+      s += '<circle cx="' + X(fl.n).toFixed(1) + '" cy="' + Y(dispNum(fl.f)).toFixed(1) + '" r="3.5" fill="var(--fast)" stroke="var(--surface)" stroke-width="2"/>';
+    }
     s += '<path d="' + path('t') + '" stroke="var(--accent)" stroke-width="3" fill="none" stroke-linejoin="round" stroke-linecap="round"/>';
     var lp = c.pts[c.pts.length - 1], lx = X(lp.n), ly = Y(dispNum(lp.t));
     s += '<circle cx="' + lx.toFixed(1) + '" cy="' + ly.toFixed(1) + '" r="5" fill="var(--accent)" stroke="var(--surface)" stroke-width="2.5"/>';
-    s += '<text x="' + (lx - 9).toFixed(1) + '" y="' + (ly < PT + 18 ? ly + 22 : ly - 11).toFixed(1) + '" text-anchor="end" style="font-size:13px;font-weight:600;fill:var(--accent);stroke:var(--surface);stroke-width:4px;stroke-linejoin:round;paint-order:stroke">' + fmtW(lp.t) + '</text>';
-    return s + '</svg>';
+    s += '</g>';
+    s += '<text id="endlabel" x="' + (lx - 9).toFixed(1) + '" y="' + (ly < PT + 18 ? ly + 22 : ly - 11).toFixed(1) + '" text-anchor="end" style="font-size:13px;font-weight:600;fill:var(--accent);stroke:var(--surface);stroke-width:4px;stroke-linejoin:round;paint-order:stroke">' + fmtW(lp.t) + '</text>';
+    if (goalEdge) {
+      var ey = goalEdge === 'top' ? PT - 2 : H - PB - 4;
+      s += '<text x="' + (W - PR) + '" y="' + ey + '" text-anchor="end" style="font-size:11px;font-weight:600;fill:var(--accent)">Goal ' + esc(fmtW(c.goal).replace('.0 ', ' ').replace(/\.0$/, '')) + (goalEdge === 'top' ? ' ↑' : ' ↓') + '</text>';
+    }
+    // touch-to-explore overlay
+    s += '<g id="scrub" style="display:none;pointer-events:none"><path id="scrub-line" d="" stroke="var(--muted)" stroke-width="1" stroke-dasharray="2 3"/>' +
+      '<circle id="scrub-day" r="4" fill="var(--surface)" stroke="var(--muted)" stroke-width="2"/><circle id="scrub-fast" r="3.5" fill="var(--fast)" stroke="var(--surface)" stroke-width="2" style="display:' + (S.fast ? '' : 'none') + '"/><circle id="scrub-trend" r="5" fill="var(--accent)" stroke="var(--surface)" stroke-width="2"/></g>';
+    s += '<rect id="chart-hit" x="' + PL + '" y="0" width="' + (W - PL - PR) + '" height="' + (H - PB) + '" fill="transparent" style="touch-action:pan-y;cursor:crosshair"/>';
+    s += '</svg>';
+    CH = { W: W, H: H, PT: PT, PB: PB, X: X, Y: Y, pts: c.pts };
+    return s;
+  }
+  function readoutIdle() { return 'Touch and drag the chart to explore'; }
+  var readoutT;
+  function bindChart() {
+    var svg = document.getElementById('chart'), hit = document.getElementById('chart-hit');
+    if (!svg || !hit || !CH) return;
+    var g = document.getElementById('scrub'), line = document.getElementById('scrub-line'), dd = document.getElementById('scrub-day'), dt = document.getElementById('scrub-trend');
+    var ro = document.getElementById('readout'), end = document.getElementById('endlabel');
+    function show(e) {
+      var r = svg.getBoundingClientRect(), vx = (e.clientX - r.left) / r.width * CH.W;
+      var best = null, bd = 1e9;
+      CH.pts.forEach(function (p) { var d = Math.abs(CH.X(p.n) - vx); if (d < bd) { bd = d; best = p; } });
+      if (!best) return;
+      var x = CH.X(best.n);
+      line.setAttribute('d', 'M' + x.toFixed(1) + ' ' + CH.PT + 'V' + (CH.H - CH.PB));
+      dd.setAttribute('cx', x); dd.setAttribute('cy', CH.Y(dispNum(best.kg)));
+      dt.setAttribute('cx', x); dt.setAttribute('cy', CH.Y(dispNum(best.t)));
+      var df = document.getElementById('scrub-fast'); if (df && S.fast) { df.setAttribute('cx', x); df.setAttribute('cy', CH.Y(dispNum(best.f))); }
+      g.style.display = ''; if (end) end.style.display = 'none';
+      clearTimeout(readoutT);
+      ro.classList.add('on');
+      ro.innerHTML = '<b>' + fmtDay(best.d, true) + '</b><span>Weighed <b class="num">' + fmtW(best.kg) + '</b></span><span>Trend <b class="num" style="color:var(--accent)">' + fmtW(best.t) + '</b></span>' + (S.fast ? '<span>Faster <b class="num" style="color:var(--fast)">' + fmtW(best.f) + '</b></span>' : '');
+    }
+    function hide() {
+      g.style.display = 'none'; if (end) end.style.display = '';
+      readoutT = setTimeout(function () { ro.classList.remove('on'); ro.textContent = readoutIdle(); }, 1500);
+    }
+    hit.addEventListener('pointerdown', function (e) { show(e); });
+    hit.addEventListener('pointermove', function (e) { if (e.pointerType === 'mouse' || e.buttons || e.pressure > 0) show(e); });
+    hit.addEventListener('pointerup', hide);
+    hit.addEventListener('pointercancel', hide);
+    hit.addEventListener('pointerleave', hide);
+  }
+  // Typical day-to-day noise (75th percentile, last 60 days)
+  function bounce(m) {
+    var r = m.sr.filter(function (x) { return x.n > m.today - 60; });
+    if (r.length < 10) return null;
+    // Compare each weigh-in with the average of weigh-ins within 3 days either side, so a steady
+    // gain or loss (which the trend lags behind) isn't mistaken for day-to-day noise.
+    var g = r.map(function (x) {
+      var nb = m.sr.filter(function (y) { return Math.abs(y.n - x.n) <= 3; });
+      var avg = nb.reduce(function (a, y) { return a + y.kg; }, 0) / nb.length;
+      return Math.abs(x.kg - avg);
+    }).sort(function (a, b) { return a - b; });
+    return Math.max(0.1, g[Math.floor(0.75 * (g.length - 1))]);
   }
 
   // ---------------- Settings ----------------
@@ -340,11 +785,16 @@
     h += '<section class="card"><h2 class="section-title">Goal</h2>' + seg('goal', [['lose', 'Lose'], ['maintain', 'Maintain'], ['gain', 'Gain']], p.goal, true);
     if (p.goal !== 'maintain') {
       h += '<div class="field"><span class="lbl">Goal weight <span class="opt">(optional)</span></span><div class="wrow"><div style="flex:1;min-width:0">' + wInput('s-goal', p.target, { size: 'small', label: 'Goal weight' }) + '</div><button type="button" class="btn small" data-act="saveGoal">Save</button></div></div>';
-      h += '<div class="field"><span class="lbl">Pace</span><div class="chips">' + PACES.map(function (q) {
-        return '<button type="button" class="chip" data-act="pace" data-v="' + q[1] + '" aria-pressed="' + (p.pace === q[1]) + '"><b>' + q[0] + '</b><span class="num">' + paceLabel(q[1]) + '</span></button>';
-      }).join('') + '</div></div>';
+      var mNow = model();
+      paceCtx['s-pace'] = { goal: p.goal, pace: p.pace, kg: mNow ? mNow.now : null, target: p.target, u: p.units };
+      h += '<div class="field"><span class="lbl">Pace</span>' + paceControl('s-pace', paceCtx['s-pace']) + '</div>';
     }
     h += '</section>';
+    h += '<section class="card"><h2 class="section-title">Turtle\u2019s personality</h2>' + seg('tone', [['off', 'Off'], ['calm', 'Calm'], ['cheerful', 'Cheerful'], ['cheeky', 'Cheeky']], S.tone || 'calm', true) +
+      '<p class="hint">One line about how your trend is going, under your trend number. Now and then it marks your progress with a fun comparison.</p>' +
+      '<div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><span class="lbl">Food comparisons</span>' + seg('foodFun', [['0', 'Off'], ['1', 'On']], S.foodFun === false ? '0' : '1') + '</div>' +
+      '<div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><span class="lbl">Drink comparisons</span>' + seg('drinkFun', [['0', 'Off'], ['1', 'On']], S.drinkFun ? '1' : '0') + '</div>' +
+      '<p class="hint">Food: things like Jaffa Cakes and Toblerones. Drink: pints and bottles of wine, off unless you turn it on.</p></section>';
     h += '<section class="card"><h2 class="section-title">Appearance</h2>' + seg('theme', [['auto', 'Match phone'], ['dark', 'Dark'], ['light', 'Light']], S.theme, true) + '</section>';
 
     // weigh-ins
@@ -365,6 +815,13 @@
       '<button type="button" class="btn secondary" data-act="export">Export backup</button>' +
       '<label class="btn secondary" style="display:flex;align-items:center;justify-content:center;cursor:pointer">Import backup<input type="file" accept="application/json,.json" data-change="import" class="hidden"></label>' +
       '<p class="hint">Your weigh-ins live only on this phone, in this browser. Export a backup now and then (to iCloud or Google Drive, say) so a new phone doesn’t mean starting again.</p></section>';
+    h += '<section class="card"><h2 class="section-title">Advanced</h2>' +
+      '<div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><span class="lbl" id="fast-l">Faster-reacting trend line</span>' + seg('fast', [['0', 'Off'], ['1', 'On']], S.fast ? '1' : '0') + '</div>' +
+      '<div class="explain"><p>Adds a second, orange line to your chart alongside your main purple trend.</p>' +
+      '<p>Your main trend is a calm average of your recent weigh-ins. Because it\u2019s partly made of older days, it runs about a week behind while your weight is steadily going up or down. The faster line also keeps track of which way you\u2019re heading and how quickly, so it doesn\u2019t fall behind.</p>' +
+      '<p class="pc"><b>Good</b></p><ul><li>Stays closer to your real weight while you\u2019re losing or gaining.</li><li>Shows a change of pace sooner. When the two lines start to split apart, your rate is changing.</li></ul>' +
+      '<p class="pc"><b>Not so good</b></p><ul><li>Needs two to three weeks of weigh-ins to learn your direction.</li><li>Can overshoot when you level off, carrying on down (or up) for a week or two after you\u2019ve actually stopped.</li><li>Reacts a little more to unusual days.</li></ul>' +
+      '<p>Your trend number, goal date, calorie estimate and the turtle\u2019s comments always use the main trend.</p></div></section>';
     h += '<button type="button" class="textbtn danger" style="align-self:flex-start" data-act="reset">Delete everything and start again</button>';
     h += '<p class="hint" style="font-size:12px">Purple Turtle ' + VERSION + ' · No accounts, no tracking, nothing uploaded.</p>';
     return h;
@@ -377,7 +834,7 @@
     if (screen === 'setup') app.innerHTML = viewSetup();
     else if (screen === 'prompt') app.innerHTML = viewPrompt();
     else if (screen === 'settings') app.innerHTML = viewSettings();
-    else app.innerHTML = viewHome();
+    else { app.innerHTML = viewHome(); bindChart(); }
     if (screen === 'prompt') setTimeout(function () { var i = document.getElementById(units() === 'st' ? 'tw-st' : 'tw'); if (i) i.focus(); }, 60);
   }
   function go(s) { screen = s; render(); window.scrollTo(0, 0); }
@@ -399,8 +856,7 @@
   // ======================================================================
   var A = {
     setUnits: function (el) { captureSetup(); form.units = el.dataset.v; render(); },
-    setGoal: function (el) { captureSetup(); form.goal = el.dataset.v; render(); },
-    setPace: function (el) { captureSetup(); form.pace = +el.dataset.v; render(); },
+    setGoal: function (el) { captureSetup(); form.goal = el.dataset.v; form.pace = clampPace(form.goal, form.pace); render(); },
     start: function () {
       captureSetup();
       if (!validKg(form.kg)) { toast('Enter your weight today'); return; }
@@ -420,13 +876,16 @@
     home: function () { go('home'); },
     range: function (el) { S.ui.range = el.dataset.v; save(); render(); },
     units: function (el) { S.profile.units = el.dataset.v; save(); render(); },
-    goal: function (el) { S.profile.goal = el.dataset.v; if (el.dataset.v === 'maintain') S.profile.target = null; save(); render(); },
-    pace: function (el) { S.profile.pace = +el.dataset.v; save(); render(); },
+    goal: function (el) { S.profile.goal = el.dataset.v; if (el.dataset.v === 'maintain') S.profile.target = null; else S.profile.pace = clampPace(el.dataset.v, S.profile.pace); save(); render(); },
     saveGoal: function () {
       var kg = readW('s-goal');
       if (kg != null && !validKg(kg)) { toast('That goal weight doesn’t look right'); return; }
       S.profile.target = kg; save(); render(); toast(kg == null ? 'Goal weight cleared' : 'Goal saved');
     },
+    foodFun: function (el) { S.foodFun = el.dataset.v === '1'; save(); render(); },
+    drinkFun: function (el) { S.drinkFun = el.dataset.v === '1'; save(); render(); },
+    fast: function (el) { S.fast = el.dataset.v === '1'; save(); render(); },
+    tone: function (el) { S.tone = el.dataset.v; save(); render(); },
     theme: function (el) { S.theme = el.dataset.v; save(); applyTheme(); render(); },
     addPast: function () {
       var d = document.getElementById('s-date').value, kg = readW('s-past');
@@ -457,6 +916,21 @@
     var el = e.target.closest('[data-act]'); if (!el) return;
     var fn = A[el.dataset.act]; if (fn) { e.preventDefault(); fn(el); }
   });
+  app.addEventListener('input', function (e) {
+    var el = e.target;
+    // Setup: typing your weight or goal updates the pace readout and recommended zone
+    if (screen === 'setup' && /^(cw|gw)(-st|-lb)?$/.test(el.id || '') && paceCtx['su-pace'] && document.getElementById('su-pace-wrap')) {
+      var c0 = paceCtx['su-pace']; c0.kg = readW('cw', form.units); c0.target = readW('gw', form.units);
+      var ps = document.getElementById('su-pace'); if (ps) c0.pace = +ps.value;
+      document.getElementById('su-pace-wrap').outerHTML = paceControl('su-pace', c0);
+      return;
+    }
+    var id = el.dataset && el.dataset.pace; if (!id || !paceCtx[id]) return;
+    var ctx = paceCtx[id]; ctx.pace = +el.value;
+    if (id === 'su-pace') { ctx.kg = readW('cw', form.units) || ctx.kg; ctx.target = readW('gw', form.units); form.pace = ctx.pace; }
+    else { S.profile.pace = ctx.pace; save(); }
+    var r = document.getElementById(id + '-read'); if (r) r.innerHTML = paceReadout(ctx);
+  });
   app.addEventListener('change', function (e) {
     var el = e.target, k = el.dataset.change; if (!k) return;
     if (k === 'name') { S.profile.name = el.value.trim().slice(0, 30); save(); toast('Saved'); }
@@ -466,8 +940,8 @@
         try {
           var s = JSON.parse(fr.result);
           if (!s || !Array.isArray(s.weights) || !s.profile) throw new Error('bad');
-          if (!confirm('Replace everything on this phone with this backup (' + s.weights.length + ' weigh-ins)?')) return;
-          localStorage.setItem(KEY, JSON.stringify(s)); S = load(); applyTheme(); go('home'); toast('Backup restored');
+          if (S.profile && !confirm('Replace everything on this phone with this backup (' + s.weights.length + ' weigh-ins)?')) return;
+          localStorage.setItem(KEY, JSON.stringify(s)); S = load(); form = null; applyTheme(); go(chooseScreen()); toast('Backup restored');
         } catch (err) { toast('That file isn’t a Purple Turtle backup'); }
       };
       fr.readAsText(el.files[0]);
@@ -489,17 +963,17 @@
     var W = 1080, H = 1350, P = 90, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
     var x = cv.getContext('2d');
     x.fillStyle = v('--bg'); x.fillRect(0, 0, W, H);
-    // turtle
-    x.save(); x.translate(P, P); x.scale(3, 3); x.fillStyle = v('--accent'); x.strokeStyle = v('--accent');
-    x.lineWidth = 2.2; x.lineCap = 'round'; x.stroke(new Path2D('M5.5 21 L2.8 22.6'));
-    ['M8 21.2a2.2 2.2 0 0 1 4.4 0v2.1a2.2 2.2 0 0 1-4.4 0z', 'M19.6 21.2a2.2 2.2 0 0 1 4.4 0v2.1a2.2 2.2 0 0 1-4.4 0z',
-      'M25 18.5 C25 15.8 27.2 14.4 29 15.6 C30.6 16.7 30.2 19.6 27.8 20.6 L25 21 Z', 'M4.5 21.5 C4.5 13 9.6 8.5 16 8.5 C22.4 8.5 27.5 13 27.5 21.5 Z'].forEach(function (d) { x.fill(new Path2D(d)); });
-    x.fillStyle = v('--bg'); x.beginPath(); x.arc(28, 17.3, 0.95, 0, Math.PI * 2); x.fill();
-    x.strokeStyle = v('--bg'); x.lineWidth = 1.6; x.beginPath(); x.moveTo(4.5, 21.5); x.lineTo(27.5, 21.5); x.stroke();
-    x.restore();
+    // the mark, drawn on its own canvas so the eye and waves are real cut-outs
+    var FSZ = 52, mh = FSZ * 0.70 * 1.06, k = mh / T_VB[3], mw = T_VB[2] * k, base = P + 70;
+    var tc = document.createElement('canvas'); tc.width = Math.ceil(mw); tc.height = Math.ceil(mh);
+    var tx = tc.getContext('2d'); tx.scale(k, k); tx.translate(-T_VB[0], -T_VB[1]);
+    tx.fillStyle = v('--accent'); tx.fill(new Path2D(T_BODY));
+    tx.globalCompositeOperation = 'destination-out'; tx.fill(new Path2D(T_CUT));
+    tx.beginPath(); tx.arc(T_EYE[0], T_EYE[1], T_EYE[2], 0, Math.PI * 2); tx.fill();
+    x.drawImage(tc, P, base - mh + FSZ * 0.02);
     var F = "'DM Sans', system-ui, sans-serif";
-    x.fillStyle = v('--text'); x.font = '600 52px ' + F; x.textBaseline = 'middle';
-    x.fillText('Purple Turtle', P + 112, P + 48);
+    x.fillStyle = v('--text'); x.font = '600 ' + FSZ + 'px ' + F; x.textBaseline = 'alphabetic';
+    x.fillText('Purple Turtle', P + mw + FSZ * 0.33, base);
     x.fillStyle = v('--muted'); x.font = '500 38px ' + F; x.textBaseline = 'alphabetic';
     x.fillText((S.profile.name ? S.profile.name + '’s trend' : 'My trend') + ' · ' + fmtDay(todayISO()), P, 330);
     x.fillStyle = v('--text'); x.font = '600 150px ' + F; x.fillText(fmtW(m.now).replace(/ (kg|lb)$/, ''), P - 6, 480);
@@ -509,7 +983,7 @@
     x.fillStyle = v('--accent'); x.font = '600 44px ' + F;
     x.fillText(wc == null ? '' : Math.abs(wc) < 0.05 ? 'Steady this week' : (wc < 0 ? '↓ ' : '↑ ') + fmtDelta(wc) + ' this week', P, 560);
     // chart (last month)
-    var c = chartData(m, '1m'), CX = P, CY = 640, CW = W - 2 * P, CH = 520;
+    var c = chartData(m, "1m"), CX = P, CY = 640, CW = W - 2 * P, CH = 440;
     var ys = []; c.pts.forEach(function (q) { ys.push(q.kg, q.t); });
     var lo = Math.min.apply(null, ys) - 0.3, hi = Math.max.apply(null, ys) + 0.3;
     function X(n) { return CX + (n - c.xMin) / (c.xMax - c.xMin) * CW; }
@@ -519,8 +993,10 @@
     x.strokeStyle = v('--daily'); x.lineWidth = 4; x.beginPath(); c.pts.forEach(function (q, i) { i ? x.lineTo(X(q.n), Y(q.kg)) : x.moveTo(X(q.n), Y(q.kg)); }); x.stroke();
     x.strokeStyle = v('--accent'); x.lineWidth = 9; x.beginPath(); c.pts.forEach(function (q, i) { i ? x.lineTo(X(q.n), Y(q.t)) : x.moveTo(X(q.n), Y(q.t)); }); x.stroke();
     var lp = c.pts[c.pts.length - 1]; x.fillStyle = v('--accent'); x.beginPath(); x.arc(X(lp.n), Y(lp.t), 14, 0, Math.PI * 2); x.fill();
-    x.fillStyle = v('--muted'); x.font = '500 30px ' + F;
-    x.fillText('Faint line: daily weigh-ins. Purple line: the trend.', P, H - 70);
+    var sc = shareComparison(m);
+    if (sc) { x.fillStyle = v('--text'); x.font = '600 36px ' + F; wrapText(x, sc + '.', P, H - 120, W - 2 * P, 44); }
+    x.fillStyle = v('--muted'); x.font = '500 28px ' + F;
+    x.fillText('Faint line: daily weigh-ins. Purple line: the trend.', P, H - 40);
     cv.toBlob(function (blob) {
       if (!blob) { toast('Couldn’t make the image'); return; }
       var file = new File([blob], 'purple-turtle-trend.png', { type: 'image/png' });
@@ -532,6 +1008,12 @@
         setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
       }
     }, 'image/png');
+  }
+  function wrapText(x, text, X0, Y0, maxW, lh) {
+    var words = text.split(' '), line = '', lines = [];
+    words.forEach(function (w) { var t2 = line ? line + ' ' + w : w; if (x.measureText(t2).width > maxW && line) { lines.push(line); line = w; } else line = t2; });
+    lines.push(line);
+    lines.slice(0, 2).forEach(function (l, i) { x.fillText(l, X0, Y0 + i * lh - (lines.length > 1 ? lh : 0)); });
   }
   function roundRect(x, a, b, w, h, r) { x.beginPath(); x.moveTo(a + r, b); x.arcTo(a + w, b, a + w, b + h, r); x.arcTo(a + w, b + h, a, b + h, r); x.arcTo(a, b + h, a, b, r); x.arcTo(a, b, a + w, b, r); x.closePath(); }
 
