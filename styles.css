@@ -167,8 +167,8 @@ svg { display: block; }
 .readout.two { min-height: 42px; align-content: flex-start; row-gap: 2px; }
 
 /* Range selector sits under the chart */
-.card > .seg.big { margin-top: 2px; }
-.card > .seg.big button { min-height: 40px; font-size: 14px; }
+.card .seg.big { margin-top: 2px; }
+.card .seg.big button { min-height: 40px; font-size: 14px; }
 
 /* Goal date with a year */
 .tile .v.long { font-size: 20px; }
@@ -195,3 +195,63 @@ svg { display: block; }
 /* Header lockup: mark sits on the baseline, optically matched to the P */
 .brand.lockup { align-items: baseline; gap: 8px; }
 .brand.lockup .mark { display: inline-block; line-height: 0; position: relative; top: 0.5px; }
+
+/* Second line in a tile: what it means for your pace */
+.tile .s2 { font-size: 13px; color: var(--soft); font-weight: 600; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); line-height: 1.35; }
+.tile .s2.quiet { color: var(--muted); font-weight: 400; }
+
+/* ===== v2: split cards, chart tabs, landscape ===== */
+:root { --band: rgba(185,168,255,0.14); }
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) { --band: rgba(106,79,208,0.12); } }
+:root[data-theme="light"] { --band: rgba(106,79,208,0.12); }
+
+.top2 { display: flex; flex-direction: column; gap: 12px; }
+.only-land { display: none !important; }
+.hero { gap: 10px; }
+
+.chart-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.tabs { display: flex; flex: 1; background: var(--raised); border-radius: 12px; padding: 3px; gap: 2px; }
+.tabs button { flex: 1; border: none; border-radius: 9px; min-height: 40px; font-size: 14px; font-weight: 500; background: transparent; color: var(--soft); }
+.tabs button[aria-selected="true"] { background: var(--text); color: var(--bg); font-weight: 600; }
+.chart-note { font-size: 13px; line-height: 1.4; color: var(--soft); min-height: 18px; }
+.chartbox .empty { padding: 48px 8px; }
+
+/* Landscape Today card */
+.today-card { justify-content: space-between; padding: 18px 16px 10px; }
+.today-num { font-size: 44px; font-weight: 600; letter-spacing: -0.03em; line-height: 1; margin-top: 2px; display: flex; align-items: baseline; column-gap: 6px; }
+.today-num small { font-size: 18px; font-weight: 500; color: var(--muted); letter-spacing: 0; margin-left: 2px; }
+.today-num.st { font-size: 36px; }
+.today-num.st small { font-size: 16px; }
+.today-line { font-size: 13px; color: var(--muted); margin-top: 8px; line-height: 1.4; }
+.today-none { font-size: 22px; font-weight: 600; color: var(--soft); margin-top: 6px; }
+.today-foot { display: flex; align-items: center; justify-content: space-between; margin-right: -8px; }
+.today-ok { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--soft); }
+
+@media (orientation: landscape) and (min-width: 640px) {
+  .app.home, .app.promptscr {
+    max-width: 960px;
+    padding: calc(16px + env(safe-area-inset-top)) max(24px, calc(env(safe-area-inset-right) + 8px)) calc(24px + env(safe-area-inset-bottom)) max(24px, calc(env(safe-area-inset-left) + 8px));
+  }
+  .only-port { display: none !important; }
+  .today-card.only-land { display: flex !important; }
+  .seg-wrap.only-land { display: block !important; }
+  .tip-l.only-land { display: block !important; }
+  .top2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: stretch; }
+  .home .hero-num { font-size: 52px; }
+  .home .hero-num.st { font-size: 40px; }
+  .home .grid2 { gap: 12px; }
+
+  /* The chart card is about one screen tall, so it's a full-screen chart once scrolled to */
+  .chartcard { height: min(calc(100vh - 32px), 560px); height: min(calc(100dvh - 32px), 560px); min-height: 280px; padding: 14px 16px; gap: 10px; }
+  .chart-top .tabs { flex: 0 1 300px; }
+  .chart-top .seg button { min-height: 36px; padding: 0 14px; }
+  .chartbox { flex: 1; min-height: 0; position: relative; }
+  .chartcard .readout.two { min-height: 22px; }
+  .chartbox > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+  /* Daily prompt in two columns */
+  .prompt { flex-direction: row; align-items: center; gap: 40px; padding: 0 12px; }
+  .prompt > div:first-child { flex: 1; min-width: 0; }
+  .prompt > div:last-child { width: 340px; flex-shrink: 0; }
+  .tip-l { margin-top: 0; }
+}
