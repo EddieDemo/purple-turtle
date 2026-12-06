@@ -1,5 +1,5 @@
 /* =====================================================================
-   Purple Turtle · styles
+   Terrapin · styles
    Everything is built from tokens in :root. Sizes are in rem so the whole
    layout scales together if someone uses a bigger text size.
    The only raw px values are hairline borders, icon drawings and a few
@@ -56,6 +56,7 @@
   --line: #2C2C31; --border: #3C3C43; --accent: #B9A8FF; --btn: #B9A8FF; --btn-on: #1C1340;
   --daily: #5B5B63; --goal: #8C8B93; --tint: #2C2550; --tint-text: #D3C8FF; --danger: #FF9A8F; --fast: #F2B266;
   --band: rgba(185,168,255,0.14);
+  --seg-on: #3E3E46; --seg-on-shadow: inset 0 1px 0 rgba(255,255,255,.07); /* selected segment: one step up from the track, not white */
   color-scheme: dark;
 }
 @media (prefers-color-scheme: light) {
@@ -64,6 +65,7 @@
     --line: #EDECEA; --border: #D6D5D2; --accent: #6A4FD0; --btn: #6A4FD0; --btn-on: #FFFFFF;
     --daily: #CACAD0; --goal: #9C9BA3; --tint: #F0ECFF; --tint-text: #4B34A8; --danger: #B42318; --fast: #B45309;
     --band: rgba(106,79,208,0.12);
+    --seg-on: #FFFFFF; --seg-on-shadow: 0 1px 2px rgba(24,24,27,.12), 0 0 0 0.5px rgba(24,24,27,.06);
     color-scheme: light;
   }
 }
@@ -72,6 +74,7 @@
   --line: #EDECEA; --border: #D6D5D2; --accent: #6A4FD0; --btn: #6A4FD0; --btn-on: #FFFFFF;
   --daily: #CACAD0; --goal: #9C9BA3; --tint: #F0ECFF; --tint-text: #4B34A8; --danger: #B42318; --fast: #B45309;
   --band: rgba(106,79,208,0.12);
+  --seg-on: #FFFFFF; --seg-on-shadow: 0 1px 2px rgba(24,24,27,.12), 0 0 0 0.5px rgba(24,24,27,.06);
   color-scheme: light;
 }
 
@@ -117,7 +120,7 @@ svg { display: block; }
 /* ===== Cards ===== */
 .card { background: var(--surface); border-radius: var(--r-xl); padding: var(--s4); display: flex; flex-direction: column; gap: var(--gap-block); }
 .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3); }
-.tile { background: var(--surface); border-radius: var(--r-l); padding: var(--s4); display: flex; flex-direction: column; gap: 0; min-width: 0; }
+.tile { background: var(--surface); border-radius: var(--r-xl); padding: var(--s4); display: flex; flex-direction: column; gap: 0; min-width: 0; }
 .tile .k, .tile .s { font-size: var(--fs-small); line-height: var(--lh-small); color: var(--muted); }
 .tile .v { font-family: var(--font-display); font-size: var(--fs-title); line-height: var(--lh-title); font-weight: 700; letter-spacing: -0.01em; }
 .tile .v.long { font-family: var(--font-text); font-size: var(--fs-body); line-height: var(--lh-body); font-weight: 600; letter-spacing: 0; }
@@ -161,14 +164,14 @@ svg { display: block; }
 /* ===== Segmented controls and tabs: a track with an inset, buttons with a nested radius ===== */
 .seg { display: inline-flex; background: var(--raised); border-radius: var(--r-m); padding: var(--inset); gap: 0; flex-shrink: 0; }
 .seg button { border: none; background: transparent; color: var(--soft); border-radius: calc(var(--r-m) - var(--inset)); min-height: calc(var(--h-s) - 2 * var(--inset)); padding: 0 var(--s2); font-size: var(--fs-small); font-weight: 500; white-space: nowrap; }
-.seg button[aria-pressed="true"] { background: var(--text); color: var(--bg); font-weight: 600; }
+.seg button[aria-pressed="true"] { background: var(--seg-on); box-shadow: var(--seg-on-shadow); color: var(--text); font-weight: 600; }
 .seg.big { display: flex; background: var(--surface); border-radius: var(--r-l); }
 .seg.big button { flex: 1; border-radius: calc(var(--r-l) - var(--inset)); min-height: calc(var(--h-m) - 2 * var(--inset)); }
 .card .seg.big { background: var(--raised); border-radius: var(--r-m); }
 .card .seg.big button { border-radius: calc(var(--r-m) - var(--inset)); min-height: calc(var(--h-s) - 2 * var(--inset)); }
 .tabs { display: flex; flex: 1; background: var(--raised); border-radius: var(--r-m); padding: var(--inset); gap: 0; }
 .tabs button { flex: 1; border: none; border-radius: calc(var(--r-m) - var(--inset)); min-height: calc(var(--h-s) - 2 * var(--inset)); font-size: var(--fs-small); font-weight: 500; background: transparent; color: var(--soft); }
-.tabs button[aria-selected="true"] { background: var(--text); color: var(--bg); font-weight: 600; }
+.tabs button[aria-selected="true"] { background: var(--seg-on); box-shadow: var(--seg-on-shadow); color: var(--text); font-weight: 600; }
 
 /* ===== Chart card ===== */
 .chart-top { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
@@ -384,3 +387,30 @@ svg { display: block; }
 .seg button[aria-pressed="true"]::before, .seg button[aria-pressed="true"] + button::before,
 .tabs button[aria-selected="true"]::before, .tabs button[aria-selected="true"] + button::before { opacity: 0; }
 .chart-top .seg button { min-width: 3rem; } /* landscape range buttons: comfortable, equal targets */
+
+/* ===== v2.4 polish ===== */
+/* Today sits on the page, not in a card: one quiet line, with how it compares underneath */
+.today-block .today { background: none; padding: 0; min-height: var(--h-s); }
+.today-block .today .linkbtn { margin-right: calc(-1 * var(--s3)); }
+.today-sub { margin: calc(var(--gap-text) - var(--tb-pad)) 0 0 calc(24px + var(--s3)); font-size: var(--fs-small); line-height: var(--lh-small); color: var(--muted); text-box: trim-both cap alphabetic; }
+/* ⓘ beside "Your trend": small to see, 44px to tap, no change to the line */
+.lrow-i { display: flex; align-items: center; gap: var(--s1); }
+.infobtn { position: relative; width: 16px; height: 16px; padding: 0; border: none; background: none; color: var(--muted); flex-shrink: 0; }
+.infobtn::after { content: ""; position: absolute; inset: -14px; }
+.infobtn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+/* Chart key: a dot for weigh-ins */
+.legend .dot { display: inline-block; width: 6px; height: 6px; border-radius: 3px; background: var(--daily); margin: 0 5px; }
+.chartbox.fadein, .chartcard > .chart.fadein { animation: fadein 220ms ease-out; }
+@keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
+/* Bottom sheet for explanations */
+.sheet-back { position: fixed; inset: 0; z-index: 30; background: rgba(0,0,0,0); display: flex; align-items: flex-end; justify-content: center; transition: background 200ms; }
+.sheet-back.in { background: rgba(0,0,0,.5); }
+.sheet-back.out { background: rgba(0,0,0,0); }
+.sheet { width: 100%; max-width: 30rem; background: var(--surface); border-radius: var(--s5) var(--s5) 0 0; padding: var(--s5) var(--s4) calc(var(--s5) + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: var(--s5); transform: translateY(100%); transition: transform 260ms cubic-bezier(.2,.8,.2,1); }
+.sheet-back.in .sheet { transform: none; }
+.sheet-back.out .sheet { transform: translateY(100%); }
+.sheet-title { margin: 0; font-family: var(--font-display); font-size: var(--fs-title); line-height: var(--lh-title); font-weight: 700; letter-spacing: -0.01em; text-box: trim-both cap alphabetic; }
+.sheet-body { color: var(--soft); }
+.sheet-body p { margin: 0 0 var(--gap-text-lg); text-box: trim-both cap alphabetic; }
+.sheet-body p:last-child { margin-bottom: 0; }
+@media (prefers-reduced-motion: reduce) { .sheet, .sheet-back { transition: none; } }

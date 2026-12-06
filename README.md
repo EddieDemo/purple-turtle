@@ -1,13 +1,13 @@
-# Purple Turtle
+# Terrapin
 
 A simple, private daily weight tracker. Your weigh-ins stay on your own phone: no accounts, no server, nothing uploaded.
 
 ## Put it online (GitHub Pages)
 
-1. On github.com, create a new **public** repository. Use a lowercase name with no spaces, such as `purpleturtle`. The name becomes part of the web address, and capitals matter.
+1. On github.com, create a new **public** repository. Use a lowercase name with no spaces, such as `terrapin`. The name becomes part of the web address, and capitals matter.
 2. Click **Add file → Upload files**, drag in all the files from this folder (not the folder itself), and commit.
 3. Go to **Settings → Pages**. Set Source to **Deploy from a branch**, branch **main**, folder **/ (root)**, then **Save**.
-4. Wait for the green tick under **Actions**, then open `https://<your-username>.github.io/purpleturtle/`.
+4. Wait for the green tick under **Actions**, then open `https://<your-username>.github.io/terrapin/`.
 
 ## Install it on a phone
 

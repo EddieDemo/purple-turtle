@@ -1,6 +1,6 @@
 {
-  "name": "Purple Turtle",
-  "short_name": "Turtle",
+  "name": "Terrapin",
+  "short_name": "Terrapin",
   "description": "A simple, private daily weight tracker that shows your real trend.",
   "start_url": "./",
   "scope": "./",

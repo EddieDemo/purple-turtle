@@ -1,10 +1,10 @@
-/* Purple Turtle — a simple, private daily weight tracker.
+/* Terrapin — a simple, private daily weight tracker.
    Everything is stored on this device only (localStorage). No accounts, no server. */
 (function () {
   'use strict';
 
-  var KEY = 'purpleturtle.v1';
-  var VERSION = '2.3';
+  var KEY = 'purpleturtle.v1'; // kept from the app's old name so existing weigh-ins carry over
+  var VERSION = '2.4';
   var LB = 0.45359237;          // kg per lb
   var KCAL_PER_KG = 7700;       // approx. energy in 1 kg of body-weight change
   var ALPHA = 0.1;
@@ -125,7 +125,7 @@
   // ======================================================================
   // UI helpers
   // ======================================================================
-  // The Purple Turtle mark (C2): shell and head floating, waves and eye cut out as real negative space.
+  // The Terrapin mark (C2): shell and head floating, waves and eye cut out as real negative space.
   // Sized by height; the width follows the drawing's proportions.
   var T_VB = [3.0, 8.3, 28.8, 11.75], T_AR = T_VB[2] / T_VB[3];
   var T_BODY = 'M3 23.5 C3 13.6 8.8 8.4 15.6 8.4 C20.6 8.4 23.9 11.3 25.3 14.6 C25.88 11.64 27.50 10.00 29.30 10.30 C31.20 10.60 31.70 13.00 30.70 14.80 C29.60 16.40 27.50 19.90 26.60 20.00 L26.60 24 L3 24 Z';
@@ -139,12 +139,13 @@
       '<path d="' + T_BODY + '" fill="currentColor" mask="url(#' + id + ')"/></svg>';
   }
   // Header lockup: the mark is optically matched to the capital P (6% taller than cap height, waterline on the baseline)
-  function lockup() { return '<span class="mark">' + turtle(17) + '</span>Purple Turtle'; } // mark height = 22px × Hubot cap height (0.729) × 1.06
+  function lockup() { return '<span class="mark">' + turtle(17) + '</span>Terrapin'; } // mark height = 22px × Hubot cap height (0.729) × 1.06
   var I = {
     gear: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
     back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>',
     check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>',
-    x: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>'
+    x: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+    info: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5"/><circle cx="12" cy="7.6" r="0.6"/></svg>'
   };
   // Weight input in the person's units (two boxes for stones & pounds)
   // The unit suffix in a weight box. With opts.pick it becomes a pill over a native picker,
@@ -189,6 +190,15 @@
       return '<button type="button" data-act="' + act + '" data-v="' + o[0] + '" aria-pressed="' + (String(cur) === String(o[0])) + '">' + o[1] + '</button>';
     }).join('') + '</div>';
   }
+  // A simple bottom sheet for explanations
+  function sheet(title, html) {
+    var back = document.createElement('div'); back.className = 'sheet-back';
+    back.innerHTML = '<div class="sheet" role="dialog" aria-modal="true" aria-label="' + esc(title) + '"><h2 class="sheet-title">' + esc(title) + '</h2><div class="sheet-body">' + html + '</div><button type="button" class="btn secondary" data-close>Got it</button></div>';
+    function close() { back.classList.add('out'); setTimeout(function () { back.remove(); }, 200); }
+    back.addEventListener('click', function (e) { if (e.target === back || e.target.hasAttribute('data-close')) close(); });
+    document.body.appendChild(back); requestAnimationFrame(function () { back.classList.add('in'); });
+    back.querySelector('[data-close]').focus();
+  }
   var toastT;
   function toast(m) { var t = document.getElementById('toast'); t.textContent = m; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(function () { t.hidden = true; }, 2400); }
   function validKg(kg) { return kg != null && kg >= 25 && kg <= 320; }
@@ -221,7 +231,7 @@
       h += '<div class="field"><span class="lbl">Pace</span>' + paceControl('su-pace', paceCtx['su-pace']) + '</div>';
     }
     h += '</div><div class="spacer"></div><div class="actions"><button type="button" class="btn" data-act="start">Start</button>' +
-      '<p class="hint center">Already use Purple Turtle? <label class="restore">Restore a backup<input type="file" accept="application/json,.json" data-change="import" class="hidden"></label></p></div>';
+      '<p class="hint center">Already use Terrapin? <label class="restore">Restore a backup<input type="file" accept="application/json,.json" data-change="import" class="hidden"></label></p></div>';
     return h;
   }
   // ---------------- Pace slider ----------------
@@ -308,7 +318,7 @@
     var said = m ? turtleSays(m) : null;
     h += '<div class="top2' + (said ? ' has-say' : '') + '">';
     // Today: a slim row in portrait, a full card in landscape
-    if (m && m.todayEntry) h += '<div class="today only-port"><span class="tick">' + I.check + '</span><span class="t">Today <b class="num">' + fmtW(m.todayEntry.kg) + '</b></span><button type="button" class="linkbtn" data-act="editToday">Edit</button></div>';
+    if (m && m.todayEntry) h += '<div class="today-block only-port"><div class="today"><span class="tick">' + I.check + '</span><span class="t">Today <b class="num">' + fmtW(m.todayEntry.kg) + '</b></span><button type="button" class="linkbtn" data-act="editToday">Edit</button></div><p class="today-sub">' + todayLine(m, bn) + '</p></div>';
     else h += '<div class="today only-port"><span class="ring" aria-hidden="true"></span><span class="t soft">No weigh-in today</span><button type="button" class="tintbtn" data-act="editToday">Add weight</button></div>';
     h += todayCard(m, bn);
 
@@ -318,7 +328,7 @@
     var wc = m.weekChange, flat = wc != null && Math.abs(wc) < 0.05;
     var change = wc == null ? 'Weekly change appears after 7 days' : flat ? 'Steady this week' : (wc < 0 ? '↓ ' : '↑ ') + fmtDelta(wc) + ' this week';
     var paired = !!said;
-    var trendCard = '<section class="card hero' + (paired ? ' half' : '') + '"><div class="hero-label">Your trend</div><div class="hero-num num' + (units() === 'st' ? ' st' : '') + '">' + bigW(m.now) + '</div>' +
+    var trendCard = '<section class="card hero' + (paired ? ' half' : '') + '"><div class="hero-label lrow-i">Your trend<button type="button" class="infobtn" data-act="info" aria-label="What is the trend?">' + I.info + '</button></div><div class="hero-num num' + (units() === 'st' ? ' st' : '') + '">' + bigW(m.now) + '</div>' +
       '<div class="hero-change' + (wc == null || flat ? ' flat' : '') + '">' + change + '</div>' +
       (S.fast && m.sr.length >= 2 ? '<div class="hero-fast"><i></i>' + (paired ? 'Faster' : 'Faster trend') + ' <b class="num">' + fmtW(m.sr[m.sr.length - 1].f) + '</b></div>' : '') + '</section>';
     if (paired) {
@@ -341,22 +351,25 @@
     }
     h += goalTile(m, p);
     h += '</div>';
-    if (bn != null) h += '<div class="tile only-port"><span class="k">Your daily bounce</span><span class="v num">± ' + fmtDelta(bn) + '</span><span class="s">Most days you’re within this of your trend, so a jump this size is just normal day-to-day noise.</span></div>';
-    h += '<p class="foot"><b>Trend</b> is your estimated true weight: a smoothed average that gives recent weigh-ins more say. Daily weight bounces around with water, salt and food.</p>';
+    if (false) h += '<div class="tile only-port"><span class="k">Your daily bounce</span><span class="v num">± ' + fmtDelta(bn) + '</span><span class="s">Most days you’re within this of your trend, so a jump this size is just normal day-to-day noise.</span></div>';
+
     return h;
   }
   // Landscape Today card: the weigh-in, and how it compares with the trend and the usual bounce
+  // How today's weigh-in compares with the trend and the usual bounce (used under Today in both layouts)
+  function todayLine(m, bn) {
+    var diff = m.todayEntry.kg - m.now;
+    if (Math.abs(diff) < 0.05) return 'Right on your trend.';
+    var line = fmtDelta(diff) + (diff > 0 ? ' above' : ' below') + ' your trend.';
+    if (bn != null) line += Math.abs(diff) <= bn ? ' Within your usual bounce.' : ' More than your usual bounce (±\u00a0' + fmtDelta(bn).replace(' ', '\u00a0') + '), so most likely water.';
+    return line;
+  }
   function todayCard(m, bn) {
     var h = '<section class="card today-card only-land"><div><div class="hero-label">Today</div>';
     if (!m || !m.todayEntry) {
       return h + '<div class="today-none">No weigh-in yet</div></div><div class="today-foot"><span></span><button type="button" class="tintbtn" data-act="editToday">Add weight</button></div></section>';
     }
-    var kg = m.todayEntry.kg, diff = kg - m.now, line;
-    if (Math.abs(diff) < 0.05) line = 'Right on your trend.';
-    else {
-      line = fmtDelta(diff) + (diff > 0 ? ' above' : ' below') + ' your trend.';
-      if (bn != null) line += Math.abs(diff) <= bn ? ' Within your usual daily bounce.' : ' More than your usual bounce (±\u00a0' + fmtDelta(bn).replace(' ', '\u00a0') + '), so most likely water.';
-    }
+    var kg = m.todayEntry.kg, line = todayLine(m, bn);
     return h + '<div class="today-num num' + (units() === 'st' ? ' st' : '') + '">' + bigW(kg) + '</div><div class="today-line">' + line + '</div></div>' +
       '<div class="today-foot"><span class="today-ok"><span class="tick">' + I.check + '</span>Logged</span><button type="button" class="linkbtn" data-act="editToday">Edit</button></div></section>';
   }
@@ -386,10 +399,9 @@
         '<span><i style="height:8px;background:var(--band)"></i>' + (p.goal === 'maintain' ? 'Within ± ' + fmtDelta(w.band[1]) : 'Recommended ' + bandTxt(w)) + '</span>';
     }
     if (tab === 'patterns') return '<span><i style="height:8px;border-radius:2px;background:var(--accent)"></i>Heavier than usual</span><span><i style="height:8px;border-radius:2px;background:var(--daily)"></i>Lighter than usual</span>';
-    return '<span><i style="height:3px;border-radius:2px;background:var(--accent)"></i>Trend</span>' + (S.fast ? '<span><i style="height:2px;border-radius:2px;background:var(--fast)"></i>Faster trend</span>' : '') + '<span><i style="height:2px;background:var(--daily)"></i>Daily weigh-ins</span>' +
-      (p.goal === 'maintain' ? '<span><i style="border-top:2px dashed var(--goal)"></i>Steady</span>' : '<span><i style="border-top:2px dashed var(--goal)"></i>Target pace</span>') +
-      (m.ratePerDay != null ? '<span><i style="border-top:3px dotted var(--accent);opacity:0.75"></i>Forecast</span>' : '') +
-      (p.goal !== 'maintain' && p.target != null ? '<span><i style="height:2px;background:var(--accent);opacity:0.45"></i>Goal</span>' : '');
+    // The goal, today's value and the forecast date are labelled on the chart itself; the key covers only what isn't.
+    return '<span><b class="dot"></b>Weigh-ins</span><span><i style="height:3px;border-radius:2px;background:var(--accent)"></i>Trend</span>' + (S.fast ? '<span><i style="height:2px;border-radius:2px;background:var(--fast)"></i>Faster</span>' : '') +
+      '<span><i style="border-top:2px dashed var(--goal)"></i>' + (p.goal === 'maintain' ? 'Steady' : 'Target') + '</span>';
   }
   // Draw the chart to fit its box: a fixed shape in portrait, the box's real size in landscape
   function drawChart() {
@@ -401,7 +413,16 @@
     if (tab === 'weekly') { var w = weeklyHTML(m, S.profile, W, H); box.innerHTML = w.svg; if (note) note.innerHTML = w.note; }
     else if (tab === 'patterns') { var pt = patternsHTML(m, W, H); box.innerHTML = pt.svg; if (note) note.innerHTML = pt.note; }
     else { box.innerHTML = chartHTML(m, W, H); bindChart(); }
+    // the trend draws itself in when the screen opens or the range changes; tab switches cross-fade
+    if (chartAnim === 'draw' && !reduceMotion) box.querySelectorAll('.draw').forEach(function (pth) {
+      var L = pth.getTotalLength(); pth.style.strokeDasharray = L; pth.style.strokeDashoffset = L;
+      pth.getBoundingClientRect(); pth.style.transition = 'stroke-dashoffset 700ms cubic-bezier(.3,.7,.2,1)'; pth.style.strokeDashoffset = 0;
+      setTimeout(function () { pth.style.strokeDasharray = ''; pth.style.transition = ''; }, 760);
+    });
+    if (chartAnim && !reduceMotion) { box.classList.remove('fadein'); box.getBoundingClientRect(); box.classList.add('fadein'); }
+    chartAnim = null;
   }
+  var chartAnim = 'draw', reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   var redrawT;
   function redrawSoon() { if (screen !== 'home') return; clearTimeout(redrawT); redrawT = setTimeout(drawChart, 120); }
   window.addEventListener('resize', redrawSoon);
@@ -883,18 +904,20 @@
     var padY = Math.max((hi - lo) * 0.1, units() === 'kg' ? 0.3 : 0.6);
     lo -= padY; hi += padY;
     var step = niceStep(hi - lo, 5); lo = Math.floor(lo / step) * step; hi = Math.ceil(hi / step) * step;
+    // keep the axis tight, but draw only about three gridlines
+    var gstep = step; while ((hi - lo) / gstep > 4.5) gstep *= 2;
     function X(n) { return PL + (n - c.xMin) / (c.xMax - c.xMin) * (W - PL - PR); }
     function Y(v) { return PT + (hi - v) / (hi - lo) * (H - PT - PB); }
     var s = '<svg id="chart" class="chart" style="font-size:' + FS + 'px" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Chart of daily weigh-ins, your trend' + (c.goal != null ? ' and your goal' : '') + '">';
-    s += '<defs><clipPath id="plot"><rect x="' + PL + '" y="0" width="' + (W - PL) + '" height="' + (H - PB + 2) + '"/></clipPath></defs>';
-    for (var y = lo; y <= hi + 1e-9; y += step) {
+    s += '<defs><clipPath id="plot"><rect x="' + PL + '" y="0" width="' + (W - PL) + '" height="' + (H - PB + 2) + '"/></clipPath>' +
+      '<linearGradient id="trendfill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--accent);stop-opacity:.22"/><stop offset="1" style="stop-color:var(--accent);stop-opacity:0"/></linearGradient></defs>';
+    for (var y = Math.ceil(lo / gstep - 1e-9) * gstep; y <= hi + 1e-9; y += gstep) {
       s += '<path d="M' + PL + ' ' + Y(y).toFixed(1) + 'H' + (W - PR) + '" stroke="var(--line)" stroke-width="1"/>';
       s += '<text x="0" y="' + (Y(y) + FS * 0.35).toFixed(1) + '">' + axisLabel(y) + '</text>';
     }
     var lastX = -1e9;
     xTicks(c.xMin, c.xMax, rk).forEach(function (tk) {
       var x = X(tk.n);
-      s += '<path d="M' + x.toFixed(1) + ' ' + PT + 'V' + (H - PB) + '" stroke="var(--line)" stroke-width="1"/>';
       var hw = tk.label.length * FS * 0.29, anchor = 'middle';
       if (x - hw < PL - 2) anchor = 'start'; else if (x + hw > W) anchor = 'end';
       if (x - lastX < hw * 2 + 8) return; // would collide with the previous label
@@ -918,8 +941,22 @@
     // pace line
     s += '<path d="M' + X(c.pace[0][0]).toFixed(1) + ' ' + Y(dispNum(c.pace[0][1])).toFixed(1) + 'L' + X(c.pace[1][0]).toFixed(1) + ' ' + Y(dispNum(c.pace[1][1])).toFixed(1) + '" stroke="var(--goal)" stroke-width="1.5" stroke-dasharray="4 4" fill="none"/>';
     function path(key) { return c.pts.map(function (x, i) { return (i ? 'L' : 'M') + X(x.n).toFixed(1) + ' ' + Y(dispNum(x[key])).toFixed(1); }).join(''); }
-    if (rk === '2w') c.pts.forEach(function (x) { s += '<circle cx="' + X(x.n).toFixed(1) + '" cy="' + Y(dispNum(x.kg)).toFixed(1) + '" r="3" fill="var(--daily)"/>'; });
-    else s += '<path d="' + path('kg') + '" stroke="var(--daily)" stroke-width="1.5" fill="none" stroke-linejoin="round"/>';
+    // a smooth curve through the points (Catmull-Rom as cubic Béziers)
+    function smooth(key) {
+      var P = c.pts.map(function (x) { return [X(x.n), Y(dispNum(x[key]))]; });
+      if (P.length < 3) return path(key);
+      var d = 'M' + P[0][0].toFixed(1) + ' ' + P[0][1].toFixed(1);
+      for (var i = 0; i < P.length - 1; i++) {
+        var p0 = P[i - 1] || P[i], p1 = P[i], p2 = P[i + 1], p3 = P[i + 2] || p2;
+        d += 'C' + (p1[0] + (p2[0] - p0[0]) / 6).toFixed(1) + ' ' + (p1[1] + (p2[1] - p0[1]) / 6).toFixed(1) + ' ' + (p2[0] - (p3[0] - p1[0]) / 6).toFixed(1) + ' ' + (p2[1] - (p3[1] - p1[1]) / 6).toFixed(1) + ' ' + p2[0].toFixed(1) + ' ' + p2[1].toFixed(1);
+      }
+      return d;
+    }
+    // each weigh-in is its own reading: a dot, not a line joining days
+    var dr = rk === '2w' ? 3 : rk === 'all' ? 1.8 : 2.4;
+    c.pts.forEach(function (x) { s += '<circle cx="' + X(x.n).toFixed(1) + '" cy="' + Y(dispNum(x.kg)).toFixed(1) + '" r="' + dr + '" fill="var(--daily)"/>'; });
+    var tp = smooth('t'), tf = c.pts[0], tl = c.pts[c.pts.length - 1];
+    s += '<path class="trend-fill" d="' + tp + 'L' + X(tl.n).toFixed(1) + ' ' + (H - PB) + 'L' + X(tf.n).toFixed(1) + ' ' + (H - PB) + 'Z" fill="url(#trendfill)"/>';
     // forecast
     if (c.fc) {
       var fx1 = X(c.fc.x1), fy1 = Y(dispNum(c.fc.y1));
@@ -931,11 +968,12 @@
     }
     if (S.fast) {
       var fl = c.pts[c.pts.length - 1];
-      s += '<path d="' + path('f') + '" stroke="var(--fast)" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round"/>';
+      s += '<path class="draw" d="' + smooth('f') + '" stroke="var(--fast)" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round"/>';
       s += '<circle cx="' + X(fl.n).toFixed(1) + '" cy="' + Y(dispNum(fl.f)).toFixed(1) + '" r="3.5" fill="var(--fast)" stroke="var(--surface)" stroke-width="2"/>';
     }
-    s += '<path d="' + path('t') + '" stroke="var(--accent)" stroke-width="3" fill="none" stroke-linejoin="round" stroke-linecap="round"/>';
+    s += '<path class="draw" d="' + tp + '" stroke="var(--accent)" stroke-width="3" fill="none" stroke-linejoin="round" stroke-linecap="round"/>';
     var lp = c.pts[c.pts.length - 1], lx = X(lp.n), ly = Y(dispNum(lp.t));
+    s += '<circle class="glow" cx="' + lx.toFixed(1) + '" cy="' + ly.toFixed(1) + '" r="11" fill="var(--accent)" fill-opacity=".18"/>';
     s += '<circle cx="' + lx.toFixed(1) + '" cy="' + ly.toFixed(1) + '" r="5" fill="var(--accent)" stroke="var(--surface)" stroke-width="2.5"/>';
     s += '</g>';
     s += '<text id="endlabel" x="' + (lx - 9).toFixed(1) + '" y="' + (ly < PT + 18 ? ly + 22 : ly - 11).toFixed(1) + '" text-anchor="end" style="font-weight:600;fill:var(--accent);stroke:var(--surface);stroke-width:4px;stroke-linejoin:round;paint-order:stroke">' + fmtW(lp.t) + '</text>';
@@ -1045,7 +1083,7 @@
       '<p class="pc"><b>Not so good</b></p><ul><li>Needs two to three weeks of weigh-ins to learn your direction.</li><li>Can overshoot when you level off, carrying on down (or up) for a week or two after you\u2019ve actually stopped.</li><li>Reacts a little more to unusual days.</li></ul>' +
       '<p>Your trend number, goal date, calorie estimate and the turtle\u2019s comments always use the main trend.</p></div></div></section>';
     h += '<div class="page-foot"><button type="button" class="textbtn danger" data-act="reset">Delete everything and start again</button>';
-    h += '<p class="hint">Purple Turtle ' + VERSION + ' · No accounts, no tracking, nothing uploaded.</p></div>';
+    h += '<p class="hint">Terrapin ' + VERSION + ' · No accounts, no tracking, nothing uploaded.</p></div>';
     return h;
   }
 
@@ -1097,8 +1135,9 @@
     editToday: function () { promptMode = 'edit'; go('prompt'); },
     settings: function () { go('settings'); },
     home: function () { go('home'); },
-    range: function (el) { S.ui.range = el.dataset.v; save(); render(); },
-    tab: function (el) { S.ui.tab = el.dataset.v; save(); render(); },
+    range: function (el) { S.ui.range = el.dataset.v; save(); chartAnim = 'draw'; render(); },
+    tab: function (el) { S.ui.tab = el.dataset.v; save(); chartAnim = 'fade'; render(); },
+    info: function () { sheet('What’s your trend?', '<p>Your estimated true weight: a smoothed average of your weigh-ins that gives recent days more say.</p><p>Daily weight bounces around with water, salt and food, so a single day tells you little. The trend moves slowly and shows where you’re really heading.</p>'); },
     units: function (el) { S.profile.units = el.dataset.v; save(); render(); },
     goal: function (el) { S.profile.goal = el.dataset.v; if (el.dataset.v === 'maintain') S.profile.target = null; else S.profile.pace = clampPace(el.dataset.v, S.profile.pace); save(); render(); },
     saveGoal: function () {
@@ -1125,7 +1164,7 @@
     export: function () {
       var blob = new Blob([JSON.stringify(S, null, 2)], { type: 'application/json' });
       var url = URL.createObjectURL(blob), a = document.createElement('a');
-      a.href = url; a.download = 'purple-turtle-backup-' + todayISO() + '.json';
+      a.href = url; a.download = 'terrapin-backup-' + todayISO() + '.json';
       document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
     },
     share: function () { shareImage(); },
@@ -1173,7 +1212,7 @@
           if (!s || !Array.isArray(s.weights) || !s.profile) throw new Error('bad');
           if (S.profile && !confirm('Replace everything on this phone with this backup (' + s.weights.length + ' weigh-ins)?')) return;
           localStorage.setItem(KEY, JSON.stringify(s)); S = load(); form = null; applyTheme(); go(chooseScreen()); toast('Backup restored');
-        } catch (err) { toast('That file isn’t a Purple Turtle backup'); }
+        } catch (err) { toast('That file isn’t a Terrapin backup'); }
       };
       fr.readAsText(el.files[0]);
     }
@@ -1209,7 +1248,7 @@
     x.drawImage(tc, P, base - mh + FSZ * 0.02);
     var F = "'Mona Sans', system-ui, sans-serif", FD = "'Hubot Sans', 'Mona Sans', system-ui, sans-serif";
     x.fillStyle = v('--text'); x.font = '700 ' + FSZ + 'px ' + FD; x.textBaseline = 'alphabetic';
-    x.fillText('Purple Turtle', P + mw + FSZ * 0.33, base);
+    x.fillText('Terrapin', P + mw + FSZ * 0.33, base);
     x.fillStyle = v('--muted'); x.font = '500 38px ' + F; x.textBaseline = 'alphabetic';
     x.fillText((S.profile.name ? S.profile.name + '’s trend' : 'My trend') + ' · ' + fmtDay(todayISO()), P, 330);
     x.fillStyle = v('--text'); x.font = '700 150px ' + FD; x.fillText(fmtW(m.now).replace(/ (kg|lb)$/, ''), P - 6, 480);
@@ -1226,18 +1265,18 @@
     function Y(val) { return CY + (hi - val) / (hi - lo) * CH; }
     x.fillStyle = v('--surface'); roundRect(x, CX - 30, CY - 40, CW + 60, CH + 80, 40); x.fill();
     x.lineJoin = 'round'; x.lineCap = 'round';
-    x.strokeStyle = v('--daily'); x.lineWidth = 4; x.beginPath(); c.pts.forEach(function (q, i) { i ? x.lineTo(X(q.n), Y(q.kg)) : x.moveTo(X(q.n), Y(q.kg)); }); x.stroke();
+    x.fillStyle = v('--daily'); c.pts.forEach(function (q) { x.beginPath(); x.arc(X(q.n), Y(q.kg), 7, 0, Math.PI * 2); x.fill(); }); // weigh-ins as dots, like the app
     x.strokeStyle = v('--accent'); x.lineWidth = 9; x.beginPath(); c.pts.forEach(function (q, i) { i ? x.lineTo(X(q.n), Y(q.t)) : x.moveTo(X(q.n), Y(q.t)); }); x.stroke();
     var lp = c.pts[c.pts.length - 1]; x.fillStyle = v('--accent'); x.beginPath(); x.arc(X(lp.n), Y(lp.t), 14, 0, Math.PI * 2); x.fill();
     var sc = shareComparison(m);
     if (sc) { x.fillStyle = v('--text'); x.font = '600 36px ' + F; wrapText(x, sc + '.', P, H - 120, W - 2 * P, 44); }
     x.fillStyle = v('--muted'); x.font = '500 28px ' + F;
-    x.fillText('Faint line: daily weigh-ins. Purple line: the trend.', P, H - 40);
+    x.fillText('Dots: daily weigh-ins. Purple line: the trend.', P, H - 40);
     cv.toBlob(function (blob) {
       if (!blob) { toast('Couldn’t make the image'); return; }
-      var file = new File([blob], 'purple-turtle-trend.png', { type: 'image/png' });
+      var file = new File([blob], 'terrapin-trend.png', { type: 'image/png' });
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
-        navigator.share({ files: [file], title: 'My Purple Turtle trend' }).catch(function () {});
+        navigator.share({ files: [file], title: 'My Terrapin trend' }).catch(function () {});
       } else {
         var url = URL.createObjectURL(blob), a = document.createElement('a');
         a.href = url; a.download = file.name; document.body.appendChild(a); a.click(); a.remove();
