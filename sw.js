@@ -1,6 +1,6 @@
 // Purple Turtle service worker: network first (updates show straight away),
 // falling back to the saved copy when there's no signal.
-const CACHE = 'purpleturtle-v10';
+const CACHE = 'purpleturtle-v13';
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'manifest.webmanifest', 'icon-192.png', 'apple-touch-icon.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => {
