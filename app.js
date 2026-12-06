@@ -4,7 +4,7 @@
   'use strict';
 
   var KEY = 'purpleturtle.v1'; // kept from the app's old name so existing weigh-ins carry over
-  var VERSION = '2.5';
+  var VERSION = '2.6';
   var LB = 0.45359237;          // kg per lb
   var KCAL_PER_KG = 7700;       // approx. energy in 1 kg of body-weight change
   var ALPHA = 0.1;
@@ -127,15 +127,15 @@
   // ======================================================================
   // The Terrapin mark (C2): shell and head floating, waves and eye cut out as real negative space.
   // Sized by height; the width follows the drawing's proportions.
-  var T_VB = [3.0, 8.3, 28.8, 11.75], T_AR = T_VB[2] / T_VB[3];
-  var T_BODY = 'M3 23.5 C3 13.6 8.8 8.4 15.6 8.4 C20.6 8.4 23.9 11.3 25.3 14.6 C25.88 11.64 27.50 10.00 29.30 10.30 C31.20 10.60 31.70 13.00 30.70 14.80 C29.60 16.40 27.50 19.90 26.60 20.00 L26.60 24 L3 24 Z';
+  var T_VB = [3.0, 8.3, 29.6, 11.75], T_AR = T_VB[2] / T_VB[3];
+  var T_BODY = 'M3 23.5 C3 13.6 8.8 8.4 15.6 8.4 C20.00 8.40 23.08 10.65 24.71 13.43 L30.04 10.94 Q30.65 10.65 30.80 11.31 L31.00 12.20 Q31.55 15.60 29.60 16.90 C28.60 17.70 27.50 19.40 26.60 20.00 L26.6 24 L3 24 Z';
   var T_CUT = 'M0 20.0 L3.26 20.0 C7.11 20.0 10.58 17.92 10.96 16.80 C11.16 17.92 12.95 20.0 14.93 20.0 C18.78 20.0 22.25 17.92 22.63 16.80 C22.83 17.92 24.62 20.0 26.60 20.0 L32 20.0 V32 H0 Z';
-  var T_EYE = [28.90, 12.80, 0.9];
+  var T_EYE = [29.21, 12.82, 0.86];
   var tid = 0;
   function turtle(h) {
     var id = 'tm' + (++tid), w = (h * T_AR).toFixed(1);
-    return '<svg class="turtle" width="' + w + '" height="' + h + '" viewBox="' + T_VB.join(' ') + '" aria-hidden="true"><defs><mask id="' + id + '" maskUnits="userSpaceOnUse" x="0" y="0" width="32" height="32">' +
-      '<rect width="32" height="32" fill="#fff"/><circle cx="' + T_EYE[0] + '" cy="' + T_EYE[1] + '" r="' + T_EYE[2] + '" fill="#000"/><path d="' + T_CUT + '" fill="#000"/></mask></defs>' +
+    return '<svg class="turtle" width="' + w + '" height="' + h + '" viewBox="' + T_VB.join(' ') + '" aria-hidden="true"><defs><mask id="' + id + '" maskUnits="userSpaceOnUse" x="0" y="0" width="34" height="32">' +
+      '<rect width="34" height="32" fill="#fff"/><circle cx="' + T_EYE[0] + '" cy="' + T_EYE[1] + '" r="' + T_EYE[2] + '" fill="#000"/><path d="' + T_CUT + '" fill="#000"/></mask></defs>' +
       '<path d="' + T_BODY + '" fill="currentColor" mask="url(#' + id + ')"/></svg>';
   }
   // Header lockup: the mark is optically matched to the capital P (6% taller than cap height, waterline on the baseline)
@@ -849,17 +849,18 @@
     var pts = m.sr.filter(function (x) { return x.n >= xMin; });
     var p = S.profile, dir = p.goal === 'lose' ? -1 : p.goal === 'gain' ? 1 : 0;
     var goal = dir && p.target != null ? p.target : null;
-    // Forecast: carry the current trend forward. In "All", run it to the goal (up to a year).
+    // Forecast: carry the current trend forward for a quarter of the past shown, so Today always sits about 80% across
+    // (2W → 4 days, 1M → 8, 3M → 23, All → a quarter of your history; new users get a short one).
+    // If the goal falls inside that window, the forecast stops on it. On All, a goal further out is dated at the edge.
     var fc = null, rate = m.ratePerDay;
     if (rate != null && pts.length >= 2) {
-      var days = null, reached = false;
-      if (rangeKey === 'all' && goal != null && (goal - m.now) * rate > 0) {
-        days = (goal - m.now) / rate;
-        if (days <= 365) reached = true; else days = null;
+      var days = Math.max(2, Math.ceil((today - xMin) * 0.25)), reached = false, goalAt = null;
+      if (goal != null && (goal - m.now) * rate > 0) {
+        var dg = (goal - m.now) / rate;
+        if (dg <= days) { days = Math.max(1, Math.ceil(dg)); reached = true; }
+        else if (rangeKey === 'all' && dg <= 365) goalAt = today + Math.ceil(dg);
       }
-      if (days == null) days = rangeKey === '2w' ? 4 : rangeKey === '1m' ? 7 : rangeKey === '3m' ? 21 : Math.max(14, Math.round((today - xMin) * 0.25));
-      days = Math.max(1, Math.ceil(days));
-      fc = { x0: today, y0: m.now, x1: today + days, y1: reached ? goal : m.now + rate * days, reached: reached };
+      fc = { x0: today, y0: m.now, x1: today + days, y1: reached ? goal : m.now + rate * days, reached: reached, goalAt: goalAt };
     }
     var xMax = fc ? fc.x1 : today;
     var startT = trendAt(m.sr, xMin); if (startT == null) startT = m.sr[0].t;
@@ -882,28 +883,57 @@
     var goalIn = false, goalEdge = null;
     if (c.goal != null) {
       var g = dispNum(c.goal), dist = g > dhi ? g - dhi : g < dlo ? dlo - g : 0;
-      if (rk === 'all' || dist <= Math.max((dhi - dlo) * 0.5, units() === 'kg' ? 0.5 : 1)) { goalIn = true; ys.push(g); }
+      if ((c.fc && c.fc.reached) || dist <= Math.max((dhi - dlo) * 0.5, units() === 'kg' ? 0.5 : 1)) { goalIn = true; ys.push(g); }
       else goalEdge = g > dhi ? 'top' : 'bottom';
     }
-    var lo = Math.min.apply(null, ys), hi = Math.max.apply(null, ys);
-    // keep the pace line in view only where it doesn't flatten the data
-    c.pace.forEach(function (q) { var v = dispNum(q[1]); if (v >= lo - (hi - lo) * 0.25 && v <= hi + (hi - lo) * 0.25) { lo = Math.min(lo, v); hi = Math.max(hi, v); } });
-    if (rk === '2w') { var need = units() === 'kg' ? 2 : 4.4; if (hi - lo < need) { var mid = (hi + lo) / 2; lo = mid - need / 2; hi = mid + need / 2; } }
-    var padY = Math.max((hi - lo) * 0.1, units() === 'kg' ? 0.3 : 0.6);
-    lo -= padY; hi += padY;
-    var step = niceStep(hi - lo, 5); lo = Math.floor(lo / step) * step; hi = Math.ceil(hi / step) * step;
-    // keep the axis tight, but draw only about three gridlines
-    var gstep = step; while ((hi - lo) / gstep > 4.5) gstep *= 2;
+    var lo = Math.min.apply(null, ys), hi = Math.max.apply(null, ys), gstep = 0;
+    if (EDGE) {
+      // Tight fit: the chart is all data. No axis numbers, so no rounding to tidy values.
+      // Maintaining: the flat "Steady" line is the reference, so keep it in view.
+      // Gaining or losing: the target line never stretches the chart (it's clipped where it runs out).
+      if (S.profile.goal === 'maintain') c.pace.forEach(function (q) { var v = dispNum(q[1]); lo = Math.min(lo, v); hi = Math.max(hi, v); });
+      // Never less than 1.5 kg (3.3 lb) tall, so an ordinary wobble never looks like a cliff.
+      // Grow away from the goal, so no empty space opens up beyond it.
+      var need = units() === 'kg' ? 1.5 : 3.3, more = need - (hi - lo);
+      if (more > 0) {
+        var gv = goalIn ? dispNum(c.goal) : null;
+        if (gv != null && gv >= hi - 1e-9) lo -= more; else if (gv != null && gv <= lo + 1e-9) hi += more; else { lo -= more / 2; hi += more / 2; }
+      }
+      // Margins in pixels. When the goal is the edge of what's shown, the goal line IS the chart's edge (no margin):
+      // the top when gaining, the floor when losing. Its label goes inside. Otherwise just room for the dots,
+      // plus room at the top for "Today" when the line would run into it at the bottom.
+      PT = 0;
+      var gEdgeTop = goalIn && dispNum(c.goal) >= hi - 1e-9, gEdgeBot = goalIn && dispNum(c.goal) <= lo + 1e-9;
+      var lo0 = lo, hi0 = hi;
+      var fit = function (topPx, botPx) { var k = (hi0 - lo0) / (H - PB - topPx - botPx); hi = hi0 + topPx * k; lo = lo0 - botPx * k; };
+      var dotRoom = c.fc && c.fc.reached ? 7 : 1; // the forecast's goal dot sits on the goal line: keep it whole
+      var botPx = gEdgeBot ? dotRoom - 1 : 12, topPx = gEdgeTop ? dotRoom : 12;
+      fit(topPx, botPx);
+      if (c.fc && !gEdgeTop) { // would the data run into "Today" at the foot of its line? then make room for it at the top
+        var txp = PL + (c.today - c.xMin) / (c.xMax - c.xMin) * (W - PL - PR);
+        var Yp = function (v) { return (hi - v) / (hi - lo) * (H - PB); };
+        var hit = c.pts.some(function (q) { var qx = PL + (q.n - c.xMin) / (c.xMax - c.xMin) * (W - PL - PR); if (qx < txp - FS * 3.2 || qx > txp) return false; return [q.kg, q.t, S.fast ? q.f : q.t].some(function (v) { return Yp(dispNum(v)) > H - PB - FS - 10; }); });
+        if (hit || gEdgeBot) fit(FS + 14, botPx);
+      }
+    } else {
+      // keep the pace line in view only where it doesn't flatten the data
+      c.pace.forEach(function (q) { var v = dispNum(q[1]); if (v >= lo - (hi - lo) * 0.25 && v <= hi + (hi - lo) * 0.25) { lo = Math.min(lo, v); hi = Math.max(hi, v); } });
+      if (rk === '2w') { var need2 = units() === 'kg' ? 2 : 4.4; if (hi - lo < need2) { var mid = (hi + lo) / 2; lo = mid - need2 / 2; hi = mid + need2 / 2; } }
+      var padY = Math.max((hi - lo) * 0.1, units() === 'kg' ? 0.3 : 0.6);
+      lo -= padY; hi += padY;
+      var step = niceStep(hi - lo, 5); lo = Math.floor(lo / step) * step; hi = Math.ceil(hi / step) * step;
+      // keep the axis tight, but draw only about three gridlines
+      gstep = step; while ((hi - lo) / gstep > 4.5) gstep *= 2;
+    }
     function X(n) { return PL + (n - c.xMin) / (c.xMax - c.xMin) * (W - PL - PR); }
     function Y(v) { return PT + (hi - v) / (hi - lo) * (H - PT - PB); }
-    var s = '<svg id="chart" class="chart" style="font-size:' + FS + 'px" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Chart of daily weigh-ins, your trend' + (c.goal != null ? ' and your goal' : '') + '">';
+    var s = '<svg id="chart" class="chart" style="font-size:' + FS + 'px" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Chart of daily weigh-ins, your trend' + (c.goal != null ? ' and your goal' : '') + '. Your trend is ' + fmtW(m.now) + '. Touch and drag to read any day.">';
     s += '<defs><clipPath id="plot"><rect x="' + PL + '" y="0" width="' + (W - PL) + '" height="' + (H - PB + 2) + '"/></clipPath>' +
       '<linearGradient id="trendfill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--accent);stop-opacity:.22"/><stop offset="1" style="stop-color:var(--accent);stop-opacity:0"/></linearGradient></defs>';
-    for (var y = Math.ceil(lo / gstep - 1e-9) * gstep; y <= hi + 1e-9; y += gstep) {
+    if (EDGE && !(goalIn && Math.abs(Y(dispNum(c.goal)) - (H - PB)) < 1)) s += '<path d="M0 ' + (H - PB) + 'H' + W + '" stroke="var(--line)" stroke-width="1"/>'; // a baseline under the dates (unless the goal is the floor)
+    else for (var y = Math.ceil(lo / gstep - 1e-9) * gstep; y <= hi + 1e-9; y += gstep) {
       s += '<path d="M' + PL + ' ' + Y(y).toFixed(1) + 'H' + (W - PR) + '" stroke="var(--line)" stroke-width="1"/>';
-      if (!EDGE) s += '<text x="0" y="' + (Y(y) + FS * 0.35).toFixed(1) + '">' + axisLabel(y) + '</text>';
-      // edge to edge: the numbers sit just above their lines, inside on the right (skipped where the goal is labelled)
-      else if (!(goalIn && Math.abs(Y(y) - Y(dispNum(c.goal))) < FS + 4)) s += '<text x="' + (W - EM) + '" y="' + (Y(y) - 5).toFixed(1) + '" text-anchor="end">' + axisLabel(y) + '</text>';
+      s += '<text x="0" y="' + (Y(y) + FS * 0.35).toFixed(1) + '">' + axisLabel(y) + '</text>';
     }
     var lastX = -1e9;
     xTicks(c.xMin, c.xMax, rk).forEach(function (tk) {
@@ -919,15 +949,33 @@
     if (c.fc) { // where real data ends and the forecast begins
       var tx = X(c.today);
       s += '<path d="M' + tx.toFixed(1) + ' ' + PT + 'V' + (H - PB) + '" stroke="var(--border)" stroke-width="1.5"/>';
-      s += '<text x="' + (EDGE ? tx - 6 : tx + 4).toFixed(1) + '" y="' + (goalEdge === 'bottom' ? PT + FS : H - PB - 5) + '"' + (EDGE ? ' text-anchor="end"' : '') + ' style="font-weight:600;fill:var(--muted)">Today</text>'; // keep clear of a goal marker at the bottom edge
+      // "Today" sits at the foot of the line, unless the data there would run into it (usually when losing)
+      var hitsToday = EDGE && c.pts.some(function (q) { var qx = X(q.n); if (qx < tx - FS * 3.2 || qx > tx) return false; return [q.kg, q.t, S.fast ? q.f : q.t].some(function (v) { return Y(dispNum(v)) > H - PB - FS - 10; }); });
+      if (EDGE && goalIn && !(c.fc && c.fc.reached)) { // or where it would overlap the goal's label
+        var gly = Y(dispNum(c.goal)) - 5, glw = ('Goal ' + fmtW(c.goal)).length * FS * 0.56;
+        if (!EDGE && gly > H - PB - 5 - FS - 4 && W - PR - EM - glw < tx - 6) hitsToday = true;
+        if (EDGE && Math.abs(Y(dispNum(c.goal)) - (H - PB)) < 1) hitsToday = true; // goal is the floor: its label sits along the bottom
+      }
+      var todayTop = goalEdge === 'bottom' || hitsToday;
+      s += '<text x="' + (EDGE ? tx - 6 : tx + 4).toFixed(1) + '" y="' + (todayTop ? PT + FS : H - PB - 5) + '"' + (EDGE ? ' text-anchor="end"' : '') + ' style="font-weight:600;fill:var(--muted)">Today</text>'; // keep clear of a goal marker at the bottom edge
     }
     s += '<g clip-path="url(#plot)">';
     // goal line
     if (goalIn) {
-      var gy = Y(dispNum(c.goal));
+      var gy = Math.min(Math.max(Y(dispNum(c.goal)), 0.75), H - PB - 0.75);
       s += '<path d="M' + PL + ' ' + gy.toFixed(1) + 'H' + (W - PR) + '" stroke="var(--accent)" stroke-opacity="0.45" stroke-width="1.5"/>';
       var gl = c.fc && c.fc.reached; // forecast ends on the goal line: put the goal label on the left so they don't collide
-      s += '<text x="' + (gl ? PL + (EDGE ? EM : 4) : W - PR - (EDGE ? EM : 0)) + '" y="' + (gy - 5).toFixed(1) + '" text-anchor="' + (gl ? 'start' : 'end') + '" style="font-weight:600;fill:var(--accent)">Goal ' + esc(fmtW(c.goal).replace('.0 ', ' ').replace(/\.0$/, '')) + '</text>';
+      var gtxt = 'Goal ' + esc(fmtW(c.goal).replace('.0 ', ' ').replace(/\.0$/, ''));
+      if (EDGE) {
+        // label inside the chart: under the line when it's the top edge, above it otherwise.
+        // Left end first (furthest from where you are now), right end if data sits under it there.
+        var below = gy < FS + 6, ly0 = below ? gy + FS + 4 : gy - 5, glw2 = gtxt.length * FS * 0.56;
+        var clear = function (x0) { return !c.pts.some(function (q) { var qx = X(q.n); if (qx < x0 - 6 || qx > x0 + glw2 + 6) return false; return [q.kg, q.t, S.fast ? q.f : q.t].some(function (v) { var qy = Y(dispNum(v)); return qy > ly0 - FS - 4 && qy < ly0 + 6; }); }); };
+        var leftX = PL + EM, rightX = W - PR - EM - glw2, dated = c.fc && c.fc.goalAt, atRight = !gl && !dated && !clear(leftX) && clear(rightX);
+        // On All, when the goal is beyond the edge, its date sits at the right end of the goal line, pointing on
+        if (dated) s += '<text x="' + (W - PR - EM) + '" y="' + ly0.toFixed(1) + '" text-anchor="end" style="font-weight:600;fill:var(--accent);stroke:var(--surface);stroke-width:4px;stroke-linejoin:round;paint-order:stroke">≈ ' + fmtDate(isoOf(c.fc.goalAt)) + ' →</text>';
+        s += '<text x="' + (atRight ? W - PR - EM : leftX) + '" y="' + ly0.toFixed(1) + '" text-anchor="' + (atRight ? 'end' : 'start') + '" style="font-weight:600;fill:var(--accent);stroke:var(--surface);stroke-width:4px;stroke-linejoin:round;paint-order:stroke">' + gtxt + '</text>';
+      } else s += '<text x="' + (gl ? PL + 4 : W - PR) + '" y="' + (gy - 5).toFixed(1) + '" text-anchor="' + (gl ? 'start' : 'end') + '" style="font-weight:600;fill:var(--accent)">' + gtxt + '</text>';
     }
     // pace line
     s += '<path d="M' + X(c.pace[0][0]).toFixed(1) + ' ' + Y(dispNum(c.pace[0][1])).toFixed(1) + 'L' + X(c.pace[1][0]).toFixed(1) + ' ' + Y(dispNum(c.pace[1][1])).toFixed(1) + '" stroke="var(--goal)" stroke-width="1.5" stroke-dasharray="4 4" fill="none"/>';
@@ -969,8 +1017,8 @@
     s += '</g>';
     s += '<text id="endlabel" x="' + (lx - 9).toFixed(1) + '" y="' + (ly < PT + 18 ? ly + 22 : ly - 11).toFixed(1) + '" text-anchor="end" style="font-weight:600;fill:var(--accent);stroke:var(--surface);stroke-width:4px;stroke-linejoin:round;paint-order:stroke">' + fmtW(lp.t) + '</text>';
     if (goalEdge) {
-      var ey = goalEdge === 'top' ? PT - 2 : H - PB - 4;
-      s += '<text x="' + (W - PR - (EDGE ? EM : 0)) + '" y="' + ey + '" text-anchor="end" style="font-weight:600;fill:var(--accent)">Goal ' + esc(fmtW(c.goal).replace('.0 ', ' ').replace(/\.0$/, '')) + (goalEdge === 'top' ? ' ↑' : ' ↓') + '</text>';
+      var ey = goalEdge === 'top' ? (EDGE ? FS + 2 : PT - 2) : H - PB - 4;
+      s += '<text x="' + (W - PR - (EDGE ? EM : 0)) + '" y="' + ey + '" text-anchor="end" style="font-weight:600;fill:var(--accent)">Goal ' + esc(fmtW(c.goal).replace('.0 ', ' ').replace(/\.0$/, '')) + (c.fc && c.fc.goalAt ? ' · ≈ ' + fmtDate(isoOf(c.fc.goalAt)) : '') + (goalEdge === 'top' ? ' ↑' : ' ↓') + '</text>';
     }
     // touch-to-explore overlay
     s += '<g id="scrub" style="display:none;pointer-events:none"><path id="scrub-line" d="" stroke="var(--muted)" stroke-width="1" stroke-dasharray="2 3"/>' +
