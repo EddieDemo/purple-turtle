@@ -4,7 +4,7 @@
   'use strict';
 
   var KEY = 'purpleturtle.v1'; // kept from the app's old name so existing weigh-ins carry over
-  var VERSION = '2.4';
+  var VERSION = '2.5';
   var LB = 0.45359237;          // kg per lb
   var KCAL_PER_KG = 7700;       // approx. energy in 1 kg of body-weight change
   var ALPHA = 0.1;
@@ -143,6 +143,7 @@
   var I = {
     gear: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
     back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>',
+    fwd: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>',
     check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>',
     x: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
     info: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5"/><circle cx="12" cy="7.6" r="0.6"/></svg>'
@@ -316,31 +317,23 @@
 
     var bn = m ? bounce(m) : null;
     var said = m ? turtleSays(m) : null;
-    h += '<div class="top2' + (said ? ' has-say' : '') + '">';
-    // Today: a slim row in portrait, a full card in landscape
-    if (m && m.todayEntry) h += '<div class="today-block only-port"><div class="today"><span class="tick">' + I.check + '</span><span class="t">Today <b class="num">' + fmtW(m.todayEntry.kg) + '</b></span><button type="button" class="linkbtn" data-act="editToday">Edit</button></div><p class="today-sub">' + todayLine(m, bn) + '</p></div>';
-    else h += '<div class="today only-port"><span class="ring" aria-hidden="true"></span><span class="t soft">No weigh-in today</span><button type="button" class="tintbtn" data-act="editToday">Add weight</button></div>';
-    h += todayCard(m, bn);
+    // Today: a slim row, then the chart is the main show
+    if (m && m.todayEntry) h += '<div class="today-block"><div class="today"><span class="tick">' + I.check + '</span><span class="t">Today <b class="num">' + fmtW(m.todayEntry.kg) + '</b></span><button type="button" class="linkbtn" data-act="editToday">Edit</button></div><p class="today-sub">' + todayLine(m, bn) + '</p></div>';
+    else h += '<div class="today"><span class="ring" aria-hidden="true"></span><span class="t soft">No weigh-in today</span><button type="button" class="tintbtn" data-act="editToday">Add weight</button></div>';
 
-    if (!m) return h + '</div><section class="card"><p class="empty">Add your first weigh-in to start your trend.</p></section>';
+    if (!m) return h + '<section class="card"><p class="empty">Add your first weigh-in to start your trend.</p></section>';
 
-    // Your trend, and the turtle's line beside it in its own card
+    h += heroChart(m, p);
+
+    // Below the chart: your trend and the turtle's line, then eating and goal
     var wc = m.weekChange, flat = wc != null && Math.abs(wc) < 0.05;
     var change = wc == null ? 'Weekly change appears after 7 days' : flat ? 'Steady this week' : (wc < 0 ? '↓ ' : '↑ ') + fmtDelta(wc) + ' this week';
     var paired = !!said;
     var trendCard = '<section class="card hero' + (paired ? ' half' : '') + '"><div class="hero-label lrow-i">Your trend<button type="button" class="infobtn" data-act="info" aria-label="What is the trend?">' + I.info + '</button></div><div class="hero-num num' + (units() === 'st' ? ' st' : '') + '">' + bigW(m.now) + '</div>' +
       '<div class="hero-change' + (wc == null || flat ? ' flat' : '') + '">' + change + '</div>' +
       (S.fast && m.sr.length >= 2 ? '<div class="hero-fast"><i></i>' + (paired ? 'Faster' : 'Faster trend') + ' <b class="num">' + fmtW(m.sr[m.sr.length - 1].f) + '</b></div>' : '') + '</section>';
-    if (paired) {
-      var size = ''; // one size for every line: long lines just wrap
-      h += '<div class="pair">' + trendCard + '<section class="card say-card"><p class="say-text' + size + '">' + esc(said) + '</p></section></div>';
-    } else h += trendCard;
-    h += '</div>';
-
-    // Chart card with tabs
-    h += chartCard(m, p);
-
-    // Insights
+    h += '<div class="below">';
+    h += paired ? '<div class="pair">' + trendCard + '<section class="card say-card"><p class="say-text">' + esc(said) + '</p></section></div>' : trendCard;
     h += '<div class="grid2">';
     if (m.kcal == null) h += '<div class="tile"><span class="k">You’re eating</span><span class="v long">Estimate appears after 2 weeks</span><span class="s">of weigh-ins</span></div>';
     else {
@@ -350,12 +343,8 @@
         (vsPace ? '<span class="s2">' + vsPace + '</span>' : '') + '</div>';
     }
     h += goalTile(m, p);
-    h += '</div>';
-    if (false) h += '<div class="tile only-port"><span class="k">Your daily bounce</span><span class="v num">± ' + fmtDelta(bn) + '</span><span class="s">Most days you’re within this of your trend, so a jump this size is just normal day-to-day noise.</span></div>';
-
-    return h;
+    return h + '</div></div>';
   }
-  // Landscape Today card: the weigh-in, and how it compares with the trend and the usual bounce
   // How today's weigh-in compares with the trend and the usual bounce (used under Today in both layouts)
   function todayLine(m, bn) {
     var diff = m.todayEntry.kg - m.now;
@@ -364,31 +353,27 @@
     if (bn != null) line += Math.abs(diff) <= bn ? ' Within your usual bounce.' : ' More than your usual bounce (±\u00a0' + fmtDelta(bn).replace(' ', '\u00a0') + '), so most likely water.';
     return line;
   }
-  function todayCard(m, bn) {
-    var h = '<section class="card today-card only-land"><div><div class="hero-label">Today</div>';
-    if (!m || !m.todayEntry) {
-      return h + '<div class="today-none">No weigh-in yet</div></div><div class="today-foot"><span></span><button type="button" class="tintbtn" data-act="editToday">Add weight</button></div></section>';
-    }
-    var kg = m.todayEntry.kg, line = todayLine(m, bn);
-    return h + '<div class="today-num num' + (units() === 'st' ? ' st' : '') + '">' + bigW(kg) + '</div><div class="today-line">' + line + '</div></div>' +
-      '<div class="today-foot"><span class="today-ok"><span class="tick">' + I.check + '</span>Logged</span><button type="button" class="linkbtn" data-act="editToday">Edit</button></div></section>';
-  }
   var TABS = [['trend', 'Trend'], ['weekly', 'Weekly'], ['patterns', 'Patterns']];
-  function chartCard(m, p) {
+  // The chart leads the page. ‹ › step through Trend, Weekly and Patterns; the dots show where you are.
+  // (No swipe: on Trend, dragging across the chart reads off values, and a swipe would fight it.)
+  function tabIndex() { var t = S.ui.tab || 'trend'; for (var i = 0; i < TABS.length; i++) if (TABS[i][0] === t) return i; return 0; }
+  function chevBtn(d) {
+    var to = TABS[(tabIndex() + d + TABS.length) % TABS.length][1];
+    return '<button type="button" class="chev" data-act="chev" data-d="' + d + '" aria-label="' + (d < 0 ? 'Previous' : 'Next') + ' chart: ' + to + '">' + (d < 0 ? I.back : I.fwd) + '</button>';
+  }
+  function heroChart(m, p) {
     if (m.sr.length < 2) return '<section class="card"><p class="empty">Your chart appears after a couple of weigh-ins.</p></section>';
-    var tab = S.ui.tab || 'trend';
-    var h = '<section class="card chartcard"><div class="chart-top"><div class="tabs" role="tablist" aria-label="Chart">' + TABS.map(function (t) {
-      return '<button type="button" role="tab" data-act="tab" data-v="' + t[0] + '" aria-selected="' + (tab === t[0]) + '">' + t[1] + '</button>';
-    }).join('') + '</div>';
-    var rangeOpts = [['2w', '2W'], ['1m', '1M'], ['3m', '3M'], ['all', 'All']];
-    if (tab !== 'patterns') h += '<div class="only-land seg-wrap">' + seg('range', rangeOpts, S.ui.range) + '</div>';
-    h += '</div>';
+    var tab = S.ui.tab || 'trend', i = tabIndex();
+    var h = '<section class="hc" aria-label="Chart"><div class="hc-nav">' + chevBtn(-1) +
+      '<div class="hc-title"><h2 class="t-title" aria-live="polite">' + TABS[i][1] + '</h2><span class="dots" aria-hidden="true">' +
+      TABS.map(function (t, k) { return '<i' + (k === i ? ' class="on"' : '') + '></i>'; }).join('') + '</span></div>' + chevBtn(1) + '</div>';
     if (tab === 'trend') h += '<div id="readout" class="readout' + (S.fast ? ' two' : '') + '">' + readoutIdle() + '</div>';
     else h += '<div class="chart-note" id="chart-note"></div>';
-    h += '<div id="chartbox" class="chartbox"></div>';
-    h += '<div class="legend" id="chart-legend">' + legendFor(tab, m, p) + '</div>';
-    if (tab !== 'patterns') h += '<div class="only-port">' + seg('range', rangeOpts, S.ui.range, true) + '</div>';
-    else h += '<p class="foot">Average gap between each weigh-in and the days around it, by day of the week, over the last 8 weeks.</p>';
+    h += '<div id="chartbox" class="chartbox' + (tab === 'trend' ? ' bleed' : '') + '"></div>';
+    h += '<div class="hc-foot"><div class="legend" id="chart-legend">' + legendFor(tab, m, p) + '</div>';
+    if (tab !== 'patterns') h += '<div class="hc-range">' + seg('range', [['2w', '2W'], ['1m', '1M'], ['3m', '3M'], ['all', 'All']], S.ui.range) + '</div>';
+    h += '</div>';
+    if (tab === 'patterns') h += '<p class="foot">Average gap between each weigh-in and the days around it, by day of the week, over the last 8 weeks.</p>';
     return h + '</section>';
   }
   function legendFor(tab, m, p) {
@@ -407,9 +392,11 @@
   function drawChart() {
     var box = document.getElementById('chartbox'), m = model();
     if (!box || !m) return;
-    var W = 350, H = 196;
-    if (WIDE.matches && box.clientWidth > 0 && box.clientHeight > 0) { W = Math.round(box.clientWidth); H = Math.max(140, Math.round(box.clientHeight)); }
     var tab = S.ui.tab || 'trend', note = document.getElementById('chart-note');
+    // Trend runs edge to edge with its numbers inside on the right; Weekly and Patterns sit in the page margins
+    EDGE = tab === 'trend';
+    var W = Math.round(box.clientWidth) || 358, H = EDGE ? Math.round(Math.min(320, Math.max(240, W * 0.72))) : Math.round(Math.min(280, Math.max(200, W * 0.62)));
+    if (WIDE.matches && box.clientHeight > 0) H = Math.max(160, Math.round(box.clientHeight));
     if (tab === 'weekly') { var w = weeklyHTML(m, S.profile, W, H); box.innerHTML = w.svg; if (note) note.innerHTML = w.note; }
     else if (tab === 'patterns') { var pt = patternsHTML(m, W, H); box.innerHTML = pt.svg; if (note) note.innerHTML = pt.note; }
     else { box.innerHTML = chartHTML(m, W, H); bindChart(); }
@@ -422,6 +409,7 @@
     if (chartAnim && !reduceMotion) { box.classList.remove('fadein'); box.getBoundingClientRect(); box.classList.add('fadein'); }
     chartAnim = null;
   }
+  var EDGE = false; // set while drawing the edge-to-edge Trend chart
   var chartAnim = 'draw', reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   var redrawT;
   function redrawSoon() { if (screen !== 'home') return; clearTimeout(redrawT); redrawT = setTimeout(drawChart, 120); }
@@ -885,7 +873,7 @@
   function chartHTML(m, W, H) {
     if (m.sr.length < 2) { CH = null; return '<p class="empty">Your chart appears after a couple of weigh-ins.</p>'; }
     W = W || 350; H = H || 196;
-    var FS = chartFS(W), rk = S.ui.range, c = chartData(m, rk), PL = units() === 'st' ? 58 : 36, PR = 8, PT = 16, PB = 24;
+    var FS = chartFS(W), rk = S.ui.range, c = chartData(m, rk), PL = EDGE ? 0 : units() === 'st' ? 58 : 36, PR = EDGE ? (c.fc && !c.fc.reached ? 0 : 16) : 8, PT = 16, PB = 24, EM = 16; // EM: text keeps this far from the screen edge
     var ys = [];
     c.pts.forEach(function (x) { ys.push(dispNum(x.kg), dispNum(x.t)); if (S.fast) ys.push(dispNum(x.f)); });
     if (c.fc) ys.push(dispNum(c.fc.y1));
@@ -913,13 +901,16 @@
       '<linearGradient id="trendfill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--accent);stop-opacity:.22"/><stop offset="1" style="stop-color:var(--accent);stop-opacity:0"/></linearGradient></defs>';
     for (var y = Math.ceil(lo / gstep - 1e-9) * gstep; y <= hi + 1e-9; y += gstep) {
       s += '<path d="M' + PL + ' ' + Y(y).toFixed(1) + 'H' + (W - PR) + '" stroke="var(--line)" stroke-width="1"/>';
-      s += '<text x="0" y="' + (Y(y) + FS * 0.35).toFixed(1) + '">' + axisLabel(y) + '</text>';
+      if (!EDGE) s += '<text x="0" y="' + (Y(y) + FS * 0.35).toFixed(1) + '">' + axisLabel(y) + '</text>';
+      // edge to edge: the numbers sit just above their lines, inside on the right (skipped where the goal is labelled)
+      else if (!(goalIn && Math.abs(Y(y) - Y(dispNum(c.goal))) < FS + 4)) s += '<text x="' + (W - EM) + '" y="' + (Y(y) - 5).toFixed(1) + '" text-anchor="end">' + axisLabel(y) + '</text>';
     }
     var lastX = -1e9;
     xTicks(c.xMin, c.xMax, rk).forEach(function (tk) {
       var x = X(tk.n);
       var hw = tk.label.length * FS * 0.29, anchor = 'middle';
-      if (x - hw < PL - 2) anchor = 'start'; else if (x + hw > W) anchor = 'end';
+      if (EDGE) { if (x < EM || x > W - EM) return; if (x - hw < EM) anchor = 'start'; else if (x + hw > W - EM) anchor = 'end'; } // keep dates off the screen edge
+      else if (x - hw < PL - 2) anchor = 'start'; else if (x + hw > W) anchor = 'end';
       if (x - lastX < hw * 2 + 8) return; // would collide with the previous label
       lastX = x;
       s += '<text x="' + x.toFixed(1) + '" y="' + (H - 4) + '" text-anchor="' + anchor + '">' + tk.label + '</text>';
@@ -928,7 +919,7 @@
     if (c.fc) { // where real data ends and the forecast begins
       var tx = X(c.today);
       s += '<path d="M' + tx.toFixed(1) + ' ' + PT + 'V' + (H - PB) + '" stroke="var(--border)" stroke-width="1.5"/>';
-      s += '<text x="' + (tx + 4).toFixed(1) + '" y="' + (goalEdge === 'bottom' ? PT + FS : H - PB - 5) + '" style="font-weight:600;fill:var(--muted)">Today</text>'; // keep clear of a goal marker at the bottom edge
+      s += '<text x="' + (EDGE ? tx - 6 : tx + 4).toFixed(1) + '" y="' + (goalEdge === 'bottom' ? PT + FS : H - PB - 5) + '"' + (EDGE ? ' text-anchor="end"' : '') + ' style="font-weight:600;fill:var(--muted)">Today</text>'; // keep clear of a goal marker at the bottom edge
     }
     s += '<g clip-path="url(#plot)">';
     // goal line
@@ -936,7 +927,7 @@
       var gy = Y(dispNum(c.goal));
       s += '<path d="M' + PL + ' ' + gy.toFixed(1) + 'H' + (W - PR) + '" stroke="var(--accent)" stroke-opacity="0.45" stroke-width="1.5"/>';
       var gl = c.fc && c.fc.reached; // forecast ends on the goal line: put the goal label on the left so they don't collide
-      s += '<text x="' + (gl ? PL + 4 : W - PR) + '" y="' + (gy - 5).toFixed(1) + '" text-anchor="' + (gl ? 'start' : 'end') + '" style="font-weight:600;fill:var(--accent)">Goal ' + esc(fmtW(c.goal).replace('.0 ', ' ').replace(/\.0$/, '')) + '</text>';
+      s += '<text x="' + (gl ? PL + (EDGE ? EM : 4) : W - PR - (EDGE ? EM : 0)) + '" y="' + (gy - 5).toFixed(1) + '" text-anchor="' + (gl ? 'start' : 'end') + '" style="font-weight:600;fill:var(--accent)">Goal ' + esc(fmtW(c.goal).replace('.0 ', ' ').replace(/\.0$/, '')) + '</text>';
     }
     // pace line
     s += '<path d="M' + X(c.pace[0][0]).toFixed(1) + ' ' + Y(dispNum(c.pace[0][1])).toFixed(1) + 'L' + X(c.pace[1][0]).toFixed(1) + ' ' + Y(dispNum(c.pace[1][1])).toFixed(1) + '" stroke="var(--goal)" stroke-width="1.5" stroke-dasharray="4 4" fill="none"/>';
@@ -979,7 +970,7 @@
     s += '<text id="endlabel" x="' + (lx - 9).toFixed(1) + '" y="' + (ly < PT + 18 ? ly + 22 : ly - 11).toFixed(1) + '" text-anchor="end" style="font-weight:600;fill:var(--accent);stroke:var(--surface);stroke-width:4px;stroke-linejoin:round;paint-order:stroke">' + fmtW(lp.t) + '</text>';
     if (goalEdge) {
       var ey = goalEdge === 'top' ? PT - 2 : H - PB - 4;
-      s += '<text x="' + (W - PR) + '" y="' + ey + '" text-anchor="end" style="font-weight:600;fill:var(--accent)">Goal ' + esc(fmtW(c.goal).replace('.0 ', ' ').replace(/\.0$/, '')) + (goalEdge === 'top' ? ' ↑' : ' ↓') + '</text>';
+      s += '<text x="' + (W - PR - (EDGE ? EM : 0)) + '" y="' + ey + '" text-anchor="end" style="font-weight:600;fill:var(--accent)">Goal ' + esc(fmtW(c.goal).replace('.0 ', ' ').replace(/\.0$/, '')) + (goalEdge === 'top' ? ' ↑' : ' ↓') + '</text>';
     }
     // touch-to-explore overlay
     s += '<g id="scrub" style="display:none;pointer-events:none"><path id="scrub-line" d="" stroke="var(--muted)" stroke-width="1" stroke-dasharray="2 3"/>' +
@@ -1137,6 +1128,7 @@
     home: function () { go('home'); },
     range: function (el) { S.ui.range = el.dataset.v; save(); chartAnim = 'draw'; render(); },
     tab: function (el) { S.ui.tab = el.dataset.v; save(); chartAnim = 'fade'; render(); },
+    chev: function (el) { var i = (tabIndex() + (+el.dataset.d) + TABS.length) % TABS.length; S.ui.tab = TABS[i][0]; save(); chartAnim = 'fade'; render(); var b = document.querySelector('.chev[data-d="' + el.dataset.d + '"]'); if (b) b.focus({ preventScroll: true }); },
     info: function () { sheet('What’s your trend?', '<p>Your estimated true weight: a smoothed average of your weigh-ins that gives recent days more say.</p><p>Daily weight bounces around with water, salt and food, so a single day tells you little. The trend moves slowly and shows where you’re really heading.</p>'); },
     units: function (el) { S.profile.units = el.dataset.v; save(); render(); },
     goal: function (el) { S.profile.goal = el.dataset.v; if (el.dataset.v === 'maintain') S.profile.target = null; else S.profile.pace = clampPace(el.dataset.v, S.profile.pace); save(); render(); },

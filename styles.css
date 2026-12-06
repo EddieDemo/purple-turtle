@@ -414,3 +414,35 @@ svg { display: block; }
 .sheet-body p { margin: 0 0 var(--gap-text-lg); text-box: trim-both cap alphabetic; }
 .sheet-body p:last-child { margin-bottom: 0; }
 @media (prefers-reduced-motion: reduce) { .sheet, .sheet-back { transition: none; } }
+
+/* =====================================================================
+   v2.5 · The chart leads the page
+   ===================================================================== */
+.hc { display: flex; flex-direction: column; gap: var(--gap-block); margin-top: calc(var(--s5) - var(--s3)); } /* 24 below Today */
+.hc h2 { margin: 0; }
+.hc-nav { display: flex; align-items: center; justify-content: space-between; margin: 0 calc(-1 * var(--s3)); } /* the chevrons' strokes line up with the page margin */
+.hc-title { display: flex; flex-direction: column; align-items: center; gap: var(--s2); }
+.dots { display: inline-flex; gap: 6px; align-items: center; height: 6px; }
+.dots i { width: 6px; height: 6px; border-radius: 3px; background: var(--border); transition: width .2s ease, background .2s ease; }
+.dots i.on { width: 16px; background: var(--accent); }
+.chev { width: var(--h-s); height: var(--h-s); border: none; border-radius: var(--r-m); background: transparent; color: var(--soft); display: flex; align-items: center; justify-content: center; flex-shrink: 0; padding: 0; cursor: pointer; }
+.chev svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.chev:active { background: var(--surface); transform: scale(0.96); }
+.hc .readout, .hc .chart-note { justify-content: center; text-align: center; margin-bottom: calc(var(--gap-label) - var(--gap-block)); } /* sits 8 above the chart */
+.hc .legend { justify-content: center; }
+.hc .foot { text-align: center; margin: 0; }
+.hc-range { display: flex; justify-content: center; }
+.hc-foot { display: flex; flex-direction: column; align-items: center; gap: var(--gap-block); }
+/* The chart sits on the page, not a card: its label halos and dot rings use the page colour */
+.hc .chartbox { --surface: var(--bg); }
+/* Trend runs to the screen edges */
+.chartbox.bleed { margin: 0 calc(-1 * var(--s4)); }
+.below { display: flex; flex-direction: column; gap: var(--s3); margin-top: calc(var(--s5) - var(--s3)); } /* 24 below the chart */
+@media (orientation: landscape) and (min-width: 640px) {
+  .chartbox.bleed { margin: 0; } /* the page margin holds the safe area, so it stays inside it */
+  .hc .chartbox { flex: none; height: clamp(12rem, calc(100vh - 12rem), 30rem); height: clamp(12rem, calc(100dvh - 12rem), 30rem); } /* the chart section is about one screen tall */
+  .hc-foot { flex-direction: row; justify-content: space-between; align-items: center; gap: var(--s4); }
+  .hc-foot .legend { justify-content: flex-start; }
+  .below { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .below .pair, .below .grid2 { display: contents; }
+}
