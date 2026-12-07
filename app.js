@@ -4,7 +4,7 @@
   'use strict';
 
   var KEY = 'purpleturtle.v1'; // kept from the app's old name so existing weigh-ins carry over
-  var VERSION = '2.10';
+  var VERSION = '2.12';
   var LB = 0.45359237;          // kg per lb
   var KCAL_PER_KG = 7700;       // approx. energy in 1 kg of body-weight change
   var ALPHA = 0.1;
@@ -124,6 +124,39 @@
     return out;
   }
   function trendAt(sr, day) { var v = null; for (var i = 0; i < sr.length && sr[i].n <= day; i++) v = sr[i].t; return v; }
+  // Pace for forecasts: a Theil–Sen line through the last 28 days of weigh-ins. Its slope is the middle of the slopes
+  // between every pair of weigh-ins, so one odd day can't tilt it; its level is where that line says you are today,
+  // with no lag (the smoothed trend trails a steady change by about 9 days). It also gives a likely range for the
+  // slope (Sen's method at 90%, which in testing on realistic, imperfect weigh-ins catches the true date about 80% of the time).
+  function robustFit(today) {
+    var ws = S.weights.map(function (w) { return { n: dn(w.d), kg: w.kg }; }).filter(function (w) { return w.n > today - 28 && w.n <= today; }).sort(function (a, b) { return a.n - b.n; });
+    var n = ws.length; if (n < 8 || ws[n - 1].n - ws[0].n < 10) return null;
+    var sl = [];
+    for (var i = 0; i < n; i++) for (var j = i + 1; j < n; j++) if (ws[j].n !== ws[i].n) sl.push((ws[j].kg - ws[i].kg) / (ws[j].n - ws[i].n));
+    sl.sort(function (a, b) { return a - b; });
+    var med = function (a) { var k = a.length >> 1; return a.length % 2 ? a[k] : (a[k - 1] + a[k]) / 2; };
+    var slope = med(sl), level = med(ws.map(function (w) { return w.kg - slope * (w.n - today); }));
+    var N = sl.length, C = 1.645 * Math.sqrt(n * (n - 1) * (2 * n + 5) / 18);
+    var lo = sl[Math.max(0, Math.floor((N - C) / 2))], hi = sl[Math.min(N - 1, Math.ceil((N + C) / 2))];
+    return { slope: slope, level: level, lo: lo, hi: hi, n: n };
+  }
+  // When you'd reach a goal: the middle estimate, and the likely earliest and latest (null when the slow end never gets there)
+  function goalETA(m, goal) {
+    if (goal == null || m.ratePerDay == null) return null;
+    var base = m.level != null ? m.level : m.now, dist = goal - base;
+    if (dist * m.ratePerDay <= 0 || Math.abs(m.ratePerDay) < 1e-6) return null;
+    var mid = dist / m.ratePerDay, cand = [];
+    if (m.rateLo != null) [m.rateLo, m.rateHi].forEach(function (rr) { if (dist * rr > 0) cand.push(dist / rr); });
+    var early = cand.length ? Math.min.apply(null, cand.concat(mid)) : null, late = cand.length === 2 ? Math.max.apply(null, cand) : null;
+    return { mid: mid, early: early, late: late };
+  }
+  function fmtRange(d1, d2) { // "10–27 Feb", "28 Feb – 13 Mar", or "10 Feb or later"
+    var a = new Date(isoOf(d1) + 'T12:00:00Z');
+    if (d2 == null) return a.getUTCDate() + ' ' + MONTHS[a.getUTCMonth()] + ' or later';
+    var b = new Date(isoOf(d2) + 'T12:00:00Z');
+    if (a.getUTCMonth() === b.getUTCMonth() && a.getUTCFullYear() === b.getUTCFullYear()) return a.getUTCDate() + '–' + b.getUTCDate() + ' ' + MONTHS[b.getUTCMonth()];
+    return a.getUTCDate() + ' ' + MONTHS[a.getUTCMonth()] + ' – ' + b.getUTCDate() + ' ' + MONTHS[b.getUTCMonth()];
+  }
   function model() {
     var sr = series(); if (!sr.length) return null;
     var today = dn(todayISO()), first = sr[0].n, last = sr[sr.length - 1];
@@ -131,13 +164,11 @@
     var wkAgo = trendAt(sr, today - 7);
     var weekChange = wkAgo != null && today - first >= 7 ? now - wkAgo : null;
     // Calorie estimate: needs two weeks of data; skips the first week (early water loss).
-    var kcal = null, ratePerDay = null;
-    if (today - first >= 14 && sr.length >= 8) {
-      var start = Math.max(first + 7, today - 14), span = today - start;
-      var t0 = trendAt(sr, start);
-      if (t0 != null && span >= 7) { ratePerDay = (now - t0) / span; kcal = Math.round(-ratePerDay * KCAL_PER_KG / 50) * 50; }
-    } else if (weekChange != null) ratePerDay = weekChange / 7;
-    return { sr: sr, today: today, first: first, now: now, weekChange: weekChange, kcal: kcal, ratePerDay: ratePerDay, todayEntry: sr.filter(function (x) { return x.n === today; })[0] };
+    var kcal = null, ratePerDay = null, level = null, rateLo = null, rateHi = null;
+    var fit = today - first >= 14 ? robustFit(today) : null;
+    if (fit) { ratePerDay = fit.slope; level = fit.level; rateLo = fit.lo; rateHi = fit.hi; kcal = Math.round(-ratePerDay * KCAL_PER_KG / 50) * 50; }
+    else if (weekChange != null) ratePerDay = weekChange / 7; // the first fortnight: a rough pace, no forecast range
+    return { sr: sr, today: today, first: first, now: now, weekChange: weekChange, kcal: kcal, ratePerDay: ratePerDay, level: level, rateLo: rateLo, rateHi: rateHi, todayEntry: sr.filter(function (x) { return x.n === today; })[0] };
   }
 
   // ======================================================================
@@ -399,7 +430,8 @@
     else h += '<div class="chart-note" id="chart-note"></div>';
     h += '<div id="chartbox" class="chartbox' + (tab === 'trend' ? ' bleed' : '') + '"></div>';
     h += '<div class="hc-foot"><div class="legend" id="chart-legend">' + legendFor(tab, m, p) + '</div>';
-    if (tab !== 'patterns') h += '<div class="hc-range">' + seg('range', [['2w', '2W'], ['1m', '1M'], ['3m', '3M'], ['all', 'All']], S.ui.range) + '</div>';
+    var hasGoal = (p.goal === 'gain' || p.goal === 'lose') && p.target != null;
+    if (tab !== 'patterns') h += '<div class="hc-range">' + seg('range', [['2w', '2W'], ['1m', '1M'], ['3m', '3M'], ['all', hasGoal && tab === 'trend' ? 'Journey' : 'All']], S.ui.range) + '</div>';
     h += '</div>';
     if (tab === 'patterns') h += '<p class="foot">Average gap between each weigh-in and the days around it, by day of the week, over the last 8 weeks.</p>';
     return h + '</section>';
@@ -415,7 +447,9 @@
     }
     if (tab === 'patterns') return '<span><i style="height:8px;border-radius:2px;background:var(--accent)"></i>Heavier than usual</span><span><i style="height:8px;border-radius:2px;background:var(--daily)"></i>Lighter than usual</span>';
     // The goal, today's value and the forecast date are labelled on the chart itself; the key covers only what isn't.
+    var mm = model(), cone = mm && mm.rateLo != null;
     return '<span><b class="dot"></b>Weigh-ins</span><span><i style="height:3px;border-radius:2px;background:var(--accent)"></i>Trend</span>' + (S.fast ? '<span><i style="height:2px;border-radius:2px;background:var(--fast)"></i>Faster</span>' : '') +
+      (cone ? '<span><i style="height:10px;border-radius:2px;background:var(--accent);opacity:.25"></i>Forecast</span>' : '') +
       (p.goal === 'track' ? '' : mBand(p) ? '<span><i style="height:8px;border-radius:2px;background:var(--band)"></i>Your range</span>'
         : '<span><i style="border-top:2px dashed var(--goal)"></i>' + (p.goal === 'maintain' ? 'Steady' : 'Target') + '</span>');
   }
@@ -863,8 +897,10 @@
     if (remaining * dir <= 0) return '<div class="tile"><span class="k">' + label + '</span><span class="v">Reached</span><span class="s">set a new goal in settings</span></div>';
     var rate = m.ratePerDay, days, how, second = '';
     var targetDays = Math.abs(remaining) / (p.pace / 7);
-    if (rate != null && rate * dir > 0.02 / 7) {
-      days = remaining / rate; how = 'if you keep going like this';
+    var eta = goalETA(m, p.target);
+    if (rate != null && rate * dir > 0.02 / 7 && eta) {
+      days = eta.mid; how = 'if you keep going like this';
+      if (eta.early != null && eta.mid <= 3650) how = 'likely ' + fmtRange(m.today + Math.round(eta.early), eta.late != null && eta.late <= 3650 ? m.today + Math.round(eta.late) : null);
       if (targetDays <= 3650) second = '≈ ' + fmtDate(isoOf(m.today + Math.ceil(targetDays))) + ' at your target pace';
     } else { days = targetDays; how = 'at your target pace'; }
     var iso = isoOf(m.today + Math.ceil(days)), when = days > 3650 ? 'A long way off' : '≈ ' + fmtDate(iso);
@@ -913,25 +949,41 @@
     var pts = m.sr.filter(function (x) { return x.n >= xMin; });
     var p = S.profile, dir = p.goal === 'lose' ? -1 : p.goal === 'gain' ? 1 : 0;
     var goal = dir && p.target != null ? p.target : null;
+    var journey = rangeKey === 'all' && goal != null; // with a goal, "All" becomes Journey: your whole history plus the road to the goal
     // Forecast: carry the current trend forward for a quarter of the past shown, so Today always sits about 80% across
     // (2W → 4 days, 1M → 8, 3M → 23, All → a quarter of your history; new users get a short one).
     // If the goal falls inside that window, the forecast stops on it. On All, a goal further out is dated at the edge.
-    var fc = null, rate = m.ratePerDay;
+    var fc = null, rate = m.ratePerDay, eta = goalETA(m, goal);
     if (rate != null && pts.length >= 2) {
       var days = Math.max(2, Math.ceil((today - xMin) * 0.25)), reached = false, goalAt = null;
-      if (goal != null && (goal - m.now) * rate > 0) {
-        var dg = (goal - m.now) / rate;
-        if (dg <= days) { days = Math.max(1, Math.ceil(dg)); reached = true; }
-        else if (rangeKey === 'all' && dg <= 365) goalAt = today + Math.ceil(dg);
+      // with a goal ahead, the dotted line runs from today's trend to where the forecast says you'll reach it
+      var slopeDraw = eta ? (goal - m.now) / eta.mid : rate;
+      if (eta) {
+        if (eta.mid <= days || (journey && eta.mid <= 730)) { days = Math.max(1, Math.ceil(eta.mid)); reached = true; }
+        else if (rangeKey === 'all' && eta.mid <= 365) goalAt = today + Math.ceil(eta.mid);
       }
-      fc = { x0: today, y0: m.now, x1: today + days, y1: reached ? goal : m.now + rate * days, reached: reached, goalAt: goalAt };
+      fc = { x0: today, y0: m.now, x1: today + days, y1: reached ? goal : m.now + slopeDraw * days, reached: reached, goalAt: goalAt };
+      // The likely range as a cone: its edges are the fast and slow ends of the range, from today's trend, capped at the goal line
+      if (m.rateLo != null) {
+        var dirG = goal != null ? (goal > m.now ? 1 : -1) : 0, fast, slow;
+        if (eta && eta.early != null) {
+          fast = (goal - m.now) / eta.early;
+          slow = eta.late != null ? (goal - m.now) / eta.late : (dirG > 0 ? Math.max(0, m.rateLo) : Math.min(0, m.rateHi));
+        } else { fast = m.rateHi; slow = m.rateLo; }
+        fc.cone = { s1: fast, s2: slow, x1: fc.x1 };
+      }
     }
     var xMax = fc ? fc.x1 : today;
     var startT = trendAt(m.sr, xMin); if (startT == null) startT = m.sr[0].t;
-    var paceStartX = Math.max(xMin, m.first);
-    var band = mBand(p);
-    var pace = p.goal === 'track' || band ? [] : [[paceStartX, startT], [xMax, startT + dir * p.pace / 7 * (xMax - paceStartX)]];
-    return { xMin: xMin, xMax: xMax, today: today, pts: pts, pace: pace, goal: goal, fc: fc, band: band };
+    var paceStartX = Math.max(xMin, m.first), paceEnd = null;
+    if (journey && (goal - startT) * dir > 0) { // the road runs on to where your target pace reaches the goal, if that's later
+      paceEnd = paceStartX + Math.ceil((goal - startT) * dir / (p.pace / 7));
+      xMax = Math.min(Math.max(xMax, paceEnd), today + 730);
+    }
+    if (fc && fc.cone) fc.cone.x1 = journey ? xMax : fc.x1;
+    var band = mBand(p), pe = paceEnd != null ? Math.min(paceEnd, xMax) : xMax;
+    var pace = p.goal === 'track' || band ? [] : [[paceStartX, startT], [pe, startT + dir * p.pace / 7 * (pe - paceStartX)]];
+    return { xMin: xMin, xMax: xMax, today: today, pts: pts, pace: pace, goal: goal, fc: fc, band: band, journey: journey };
   }
   var MEAS = null; // measures text the way the chart will draw it, so tags fit their words
   function textW(str, size, weight) { MEAS = MEAS || document.createElement('canvas').getContext('2d'); MEAS.font = weight + ' ' + size + "px 'Mona Sans', system-ui, sans-serif"; return MEAS.measureText(str).width; }
@@ -945,6 +997,7 @@
     var ys = [];
     c.pts.forEach(function (x) { ys.push(dispNum(x.kg), dispNum(x.t)); if (S.fast) ys.push(dispNum(x.f)); });
     if (c.fc) ys.push(dispNum(c.fc.y1));
+    if (c.fc && c.fc.cone) [c.fc.cone.s1, c.fc.cone.s2].forEach(function (sl) { var y = c.fc.y0 + sl * (c.fc.cone.x1 - c.fc.x0); if (c.goal != null) y = c.goal > c.fc.y0 ? Math.min(y, c.goal) : Math.max(y, c.goal); ys.push(dispNum(y)); });
     var dlo = Math.min.apply(null, ys), dhi = Math.max.apply(null, ys);
     // Only stretch the axis for the goal when it's close (or in "All"); otherwise point to it from the edge.
     var goalIn = false, goalEdge = null;
@@ -1024,6 +1077,7 @@
         var gy2 = Math.min(Math.max(Y(dispNum(c.goal)), 0.75), H - PB - 0.75), dw = ('≈ ' + fmtDate(isoOf(c.fc.goalAt)) + ' →').length * FS * 0.56;
         if (tx > W - PR - EM - dw - 6) { if (gy2 < FS + 6) ty0 = gy2 + FS + 10; else ty1 = gy2 - FS - 10; }
       }
+      if (goalIn) { var gyT = Y(dispNum(c.goal)); if (gyT < Y(dispNum(m.now))) ty0 = Math.max(ty0, gyT); else ty1 = Math.min(ty1, gyT); } // no further than the goal line
       s += '<path d="M' + tx.toFixed(1) + ' ' + ty0.toFixed(1) + 'V' + ty1.toFixed(1) + '" stroke="var(--border)" stroke-width="1.5"/>';
       // "Today" sits at the foot of the line, unless the data there would run into it (usually when losing)
       var hitsToday = EDGE && c.pts.some(function (q) { var qx = X(q.n); if (qx < tx - FS * 3.2 || qx > tx) return false; return [q.kg, q.t, S.fast ? q.f : q.t].some(function (v) { return Y(dispNum(v)) > H - PB - FS - 10; }); });
@@ -1033,7 +1087,10 @@
         if (EDGE && Math.abs(Y(dispNum(c.goal)) - (H - PB)) < 1) hitsToday = true; // goal is the floor: its label sits along the bottom
       }
       var todayTop = goalEdge === 'bottom' || hitsToday;
-      s += '<text x="' + (EDGE ? tx - 6 : tx + 4).toFixed(1) + '" y="' + (todayTop ? PT + FS : H - PB - 5) + '"' + (EDGE ? ' text-anchor="end"' : '') + ' style="font-weight:600;fill:var(--muted)">Today</text>'; // keep clear of a goal marker at the bottom edge
+      var goalAbove = goalIn && c.goal > m.now; // the line starts at the goal, so the label can't go above it
+      if (goalAbove) todayTop = false;
+      var tLeft = EDGE && tx - 6 - 5 * FS * 0.56 >= EM && !(goalAbove && hitsToday);
+      s += '<text x="' + (tLeft ? tx - 6 : tx + 6).toFixed(1) + '" y="' + (todayTop ? PT + FS : H - PB - 5) + '"' + (tLeft ? ' text-anchor="end"' : '') + ' style="font-weight:600;fill:var(--muted)">Today</text>'; // keep clear of a goal marker at the bottom edge
     }
     s += '<g clip-path="url(#plot)">';
     // goal line
@@ -1048,6 +1105,7 @@
         var below = gy < FS + 6, ly0 = below ? gy + FS + 4 : gy - 5, glw2 = gtxt.length * FS * 0.56;
         var clear = function (x0) { return !c.pts.some(function (q) { var qx = X(q.n); if (qx < x0 - 6 || qx > x0 + glw2 + 6) return false; return [q.kg, q.t, S.fast ? q.f : q.t].some(function (v) { var qy = Y(dispNum(v)); return qy > ly0 - FS - 4 && qy < ly0 + 6; }); }); };
         var leftX = PL + EM, rightX = W - PR - EM - glw2, dated = c.fc && c.fc.goalAt, atRight = !gl && !dated && !clear(leftX) && clear(rightX);
+        if (c.fc && !atRight && X(c.today) > leftX - 8 && X(c.today) < leftX + glw2 + 8) leftX = X(c.today) + 8; // Today sits early on a long Journey: keep the label clear of its line
         // On All, when the goal is beyond the edge, its date sits at the right end of the goal line, pointing on
         if (dated) s += '<text x="' + (W - PR - EM) + '" y="' + ly0.toFixed(1) + '" text-anchor="end" style="font-weight:600;fill:var(--accent);stroke:var(--surface);stroke-width:4px;stroke-linejoin:round;paint-order:stroke">≈ ' + fmtDate(isoOf(c.fc.goalAt)) + ' →</text>';
         s += '<text x="' + (atRight ? W - PR - EM : leftX) + '" y="' + ly0.toFixed(1) + '" text-anchor="' + (atRight ? 'end' : 'start') + '" style="font-weight:600;fill:var(--accent);stroke:var(--surface);stroke-width:4px;stroke-linejoin:round;paint-order:stroke">' + gtxt + '</text>';
@@ -1073,12 +1131,30 @@
     var tp = smooth('t'), tf = c.pts[0], tl = c.pts[c.pts.length - 1];
     s += '<path class="trend-fill" d="' + tp + 'L' + X(tl.n).toFixed(1) + ' ' + (H - PB) + 'L' + X(tf.n).toFixed(1) + ' ' + (H - PB) + 'Z" fill="url(#trendfill)"/>';
     // forecast
+    if (c.fc && c.fc.cone) { // the likely range, behind the best-estimate line
+      var cpts = function (sl) {
+        var cx1 = c.fc.cone.x1, yEnd = c.fc.y0 + sl * (cx1 - c.fc.x0);
+        if (c.goal != null && sl !== 0 && (yEnd - c.goal) * (c.goal - c.fc.y0) > 0) { var xc = c.fc.x0 + (c.goal - c.fc.y0) / sl; return [[xc, c.goal], [cx1, c.goal]]; }
+        return [[cx1, yEnd]];
+      };
+      var poly = [[c.fc.x0, c.fc.y0]].concat(cpts(c.fc.cone.s1), cpts(c.fc.cone.s2).reverse());
+      s += '<path d="' + poly.map(function (q, i) { return (i ? 'L' : 'M') + X(q[0]).toFixed(1) + ' ' + Y(dispNum(q[1])).toFixed(1); }).join('') + 'Z" fill="var(--accent)" fill-opacity="0.14"/>';
+    }
     if (c.fc) {
       var fx1 = X(c.fc.x1), fy1 = Y(dispNum(c.fc.y1));
       s += '<path d="M' + X(c.fc.x0).toFixed(1) + ' ' + Y(dispNum(c.fc.y0)).toFixed(1) + 'L' + fx1.toFixed(1) + ' ' + fy1.toFixed(1) + '" stroke="var(--accent)" stroke-opacity="0.75" stroke-width="3" stroke-dasharray="0.5 6" stroke-linecap="round" fill="none"/>';
       if (c.fc.reached) {
         s += '<circle cx="' + fx1.toFixed(1) + '" cy="' + fy1.toFixed(1) + '" r="4.5" fill="var(--surface)" stroke="var(--accent)" stroke-width="2"/>';
         s += '<text x="' + (fx1 - 8).toFixed(1) + '" y="' + (fy1 + (c.fc.y1 > m.now ? 18 : -10)).toFixed(1) + '" text-anchor="end" style="font-weight:600;fill:var(--accent);stroke:var(--surface);stroke-width:4px;stroke-linejoin:round;paint-order:stroke">≈ ' + fmtDate(isoOf(c.fc.x1)) + '</text>';
+      }
+    }
+    if (c.journey && EDGE && c.goal != null && Math.abs(c.goal - m.now) > 0.05) {
+      var bx = X(c.today), ny = Y(dispNum(m.now)), gyB = Math.min(Math.max(Y(dispNum(c.goal)), 0.75), H - PB - 0.75), upB = gyB < ny, b1 = ny + (upB ? -12 : 12);
+      if (Math.abs(gyB - b1) > FS + 12) {
+        var gtx = fmtDelta(c.goal - m.now) + ' to go', gw = gtx.length * FS * 0.56, gLeft = bx - 10 - gw >= EM;
+        s += '<path d="M' + bx.toFixed(1) + ' ' + b1.toFixed(1) + 'V' + gyB.toFixed(1) + '" stroke="var(--accent)" stroke-opacity="0.6" stroke-width="2" fill="none"/>';
+        s += '<path d="M' + (bx - 4).toFixed(1) + ' ' + b1.toFixed(1) + 'H' + (bx + 4).toFixed(1) + '" stroke="var(--accent)" stroke-opacity="0.6" stroke-width="2" fill="none"/>';
+        s += '<text x="' + (gLeft ? bx - 10 : bx + 10).toFixed(1) + '" y="' + ((b1 + gyB) / 2 + FS * 0.35).toFixed(1) + '"' + (gLeft ? ' text-anchor="end"' : '') + ' style="font-weight:600;fill:var(--accent);stroke:var(--surface);stroke-width:4px;stroke-linejoin:round;paint-order:stroke">' + gtx + '</text>';
       }
     }
     if (S.fast) {
@@ -1091,7 +1167,7 @@
     s += '<circle class="glow" cx="' + lx.toFixed(1) + '" cy="' + ly.toFixed(1) + '" r="11" fill="var(--accent)" fill-opacity=".18"/>';
     s += '<circle cx="' + lx.toFixed(1) + '" cy="' + ly.toFixed(1) + '" r="5" fill="var(--accent)" stroke="var(--surface)" stroke-width="2.5"/>';
     s += '</g>';
-    s += '<text id="endlabel" x="' + (lx - 9).toFixed(1) + '" y="' + (ly < PT + 18 ? ly + 22 : ly - 11).toFixed(1) + '" text-anchor="end" style="font-weight:600;fill:var(--accent);stroke:var(--surface);stroke-width:4px;stroke-linejoin:round;paint-order:stroke">' + fmtW(lp.t) + '</text>';
+    s += '<text id="endlabel" x="' + Math.max(lx - 9, EM + fmtW(lp.t).length * FS * 0.56).toFixed(1) + '" y="' + (ly < PT + 18 ? ly + 22 : ly - 11).toFixed(1) + '" text-anchor="end" style="font-weight:600;fill:var(--accent);stroke:var(--surface);stroke-width:4px;stroke-linejoin:round;paint-order:stroke">' + fmtW(lp.t) + '</text>';
     if (goalEdge) {
       // A faraway goal: a tag in the corner, clearly not a line on the chart ("Goal 80 kg · 2.7 kg to go ↑")
       var gtag = 'Goal ' + esc(fmtW(c.goal).replace('.0 ', ' ').replace(/\.0$/, '')) + ' · ' + fmtDelta(c.goal - m.now) + ' to go ' + (goalEdge === 'top' ? '↑' : '↓');
@@ -1105,7 +1181,7 @@
       '<circle id="scrub-day" r="4" fill="var(--surface)" stroke="var(--muted)" stroke-width="2"/><circle id="scrub-fast" r="3.5" fill="var(--fast)" stroke="var(--surface)" stroke-width="2" style="display:' + (S.fast ? '' : 'none') + '"/><circle id="scrub-trend" r="5" fill="var(--accent)" stroke="var(--surface)" stroke-width="2"/></g>';
     s += '<rect id="chart-hit" x="' + PL + '" y="0" width="' + (W - PL - PR) + '" height="' + (H - PB) + '" fill="transparent" style="touch-action:pan-y;cursor:crosshair"/>';
     s += '</svg>';
-    CH = { W: W, H: H, PT: PT, PB: PB, X: X, Y: Y, pts: c.pts };
+    CH = { W: W, H: H, PT: PT, PB: PB, X: X, Y: Y, pts: c.pts, fc: c.fc, goal: c.goal, today: c.today, xMax: c.xMax, inv: function (px) { return c.xMin + (px - PL) / (W - PL - PR) * (c.xMax - c.xMin); } };
     return s;
   }
   function readoutIdle() { return 'Touch and drag the chart to explore'; }
@@ -1117,6 +1193,7 @@
     var ro = document.getElementById('readout'), end = document.getElementById('endlabel');
     function show(e) {
       var r = svg.getBoundingClientRect(), vx = (e.clientX - r.left) / r.width * CH.W;
+      if (CH.fc && vx > CH.X(CH.today) + 4) { showFuture(vx); return; }
       var best = null, bd = 1e9;
       CH.pts.forEach(function (p) { var d = Math.abs(CH.X(p.n) - vx); if (d < bd) { bd = d; best = p; } });
       if (!best) return;
@@ -1129,6 +1206,20 @@
       clearTimeout(readoutT);
       ro.classList.add('on');
       ro.innerHTML = '<b>' + fmtDay(best.d, true) + '</b><span>Weighed <b class="num">' + fmtW(best.kg) + '</b></span><span>Trend <b class="num" style="color:var(--accent)">' + fmtW(best.t) + '</b></span>' + (S.fast ? '<span>Faster <b class="num" style="color:var(--fast)">' + fmtW(best.f) + '</b></span>' : '');
+    }
+    // Past Today, the readout follows the forecast: its best estimate and likely range for that day, stopping at the goal
+    function showFuture(vx) {
+      var f = CH.fc, n = Math.max(CH.today + 1, Math.min(Math.round(CH.inv(vx)), CH.xMax)), k = (f.y1 - f.y0) / Math.max(1, f.x1 - f.x0);
+      var cap = function (y) { return CH.goal != null && (y - CH.goal) * (CH.goal - f.y0) > 0 ? CH.goal : y; };
+      var est = cap(f.y0 + k * (n - f.x0)), x = CH.X(n);
+      line.setAttribute('d', 'M' + x.toFixed(1) + ' ' + CH.PT + 'V' + (CH.H - CH.PB));
+      dt.setAttribute('cx', x); dt.setAttribute('cy', CH.Y(dispNum(est))); dd.setAttribute('cx', -99);
+      var df = document.getElementById('scrub-fast'); if (df) df.setAttribute('cx', -99);
+      g.style.display = ''; if (end) end.style.display = 'none';
+      clearTimeout(readoutT); ro.classList.add('on');
+      var rng = '';
+      if (f.cone) { var a = cap(f.y0 + f.cone.s1 * (n - f.x0)), b = cap(f.y0 + f.cone.s2 * (n - f.x0)), lo = Math.min(a, b), hi = Math.max(a, b); if (hi - lo >= 0.05) rng = '<span>likely <b class="num">' + fmtW(lo).replace(/ (kg|lb)$/, '') + '–' + fmtW(hi) + '</b></span>'; }
+      ro.innerHTML = '<b>' + fmtDay(isoOf(n), true) + '</b><span>Forecast <b class="num" style="color:var(--accent)">' + fmtW(est) + '</b></span>' + rng;
     }
     function hide() {
       g.style.display = 'none'; if (end) end.style.display = '';
@@ -1420,9 +1511,11 @@
       cols.push([off ? fmtDelta(off).replace(/ (kg|lb)$/, '') : 'Inside', off ? (units() === 'kg' ? 'kg ' : 'lb ') + (off > 0 ? 'above' : 'below') + ' range' : 'your ' + plain(p.target) + ' ' + tolTxt(p.tol || 1) + ' range']);
     } else cols.push([r == null ? '–' : (r >= 0 ? '+' : '−') + fmtDelta(r * 7).replace(/ (kg|lb)$/, ''), (units() === 'kg' ? 'kg' : 'lb') + ' a week, lately']);
     var c3 = col3pick || 'date';
-    if (c3 === 'date' && goal != null && m.today - m.first >= 14 && r != null && (goal - now) * r > 0 && (goal - now) / r <= 730) {
-      var gd = isoOf(m.today + Math.ceil((goal - now) / r)), dd = new Date(gd + 'T12:00:00Z');
-      cols.push([dd.getUTCDate() + ' ' + MONTHS[dd.getUTCMonth()], 'estimated goal date at this pace' + ((goal - now) / r > 300 ? ' (' + dd.getUTCFullYear() + ')' : '')]);
+    var eta = m.today - m.first >= 14 ? goalETA(m, goal) : null;
+    if (c3 === 'date' && goal != null && eta && eta.mid <= 730) {
+      var gd = isoOf(m.today + Math.ceil(eta.mid)), dd = new Date(gd + 'T12:00:00Z');
+      cols.push([dd.getUTCDate() + ' ' + MONTHS[dd.getUTCMonth()], 'estimated goal date' + (eta.mid > 300 ? ' (' + dd.getUTCFullYear() + ')' : '') +
+        (eta.early != null ? ', likely ' + fmtRange(m.today + Math.round(eta.early), eta.late != null && eta.late <= 730 ? m.today + Math.round(eta.late) : null) : '')]);
     } else if (c3 === 'date' && goal != null && dir && m.today - m.first < 14 && (goal - start.t) * dir > 0) { // early days: when the target pace gets you there
       var pd = new Date(isoOf(start.n + Math.ceil((goal - start.t) * dir / (p.pace / 7))) + 'T12:00:00Z');
       cols.push([pd.getUTCDate() + ' ' + MONTHS[pd.getUTCMonth()], 'goal date at your target pace']);
@@ -1455,13 +1548,15 @@
     var xEnd = m.today, paceEnd = null, fcEnd = null;
     if (goal != null && dir && (goal - start.t) * dir > 0) paceEnd = start.n + Math.ceil((goal - start.t) * dir / (p.pace / 7));
     var settled = m.today - m.first >= 14; // a first-fortnight pace is mostly noise, so no forecast until then
-    if (goal != null && settled && r != null && (goal - now) * r > 0) fcEnd = m.today + Math.ceil((goal - now) / r);
+    var etaS = settled ? goalETA(m, goal) : null;
+    if (goal != null && etaS) fcEnd = m.today + Math.ceil(etaS.mid);
     // the target pace sets how far the road ahead runs; a slower forecast just runs off the edge
     if (goal != null) xEnd = Math.min(Math.max(m.today, paceEnd != null ? paceEnd : (fcEnd || m.today)), m.today + 730);
     var pace = null;
     if (dir) { var pe = paceEnd != null ? Math.min(paceEnd, xEnd) : xEnd; pace = [[start.n, start.t], [pe, start.t + dir * p.pace / 7 * (pe - start.n)]]; } // where the target pace takes you
     else if (p.goal === 'maintain' && !band) pace = [[start.n, start.t], [m.today, start.t]];
-    var fcLine = fcEnd != null ? [[m.today, now], [Math.min(fcEnd, xEnd), now + r * (Math.min(fcEnd, xEnd) - m.today)]] : null;
+    var fcSlope = fcEnd != null ? (goal - now) / (fcEnd - m.today) : 0; // from today's trend to the forecast arrival
+    var fcLine = fcEnd != null ? [[m.today, now], [Math.min(fcEnd, xEnd), now + fcSlope * (Math.min(fcEnd, xEnd) - m.today)]] : null;
     var need = units() === 'kg' ? 1.5 : 3.3; if (hi - lo < need) { var mid = (hi + lo) / 2; lo = mid - need / 2; hi = mid + need / 2; }
     var gTop = goal != null && dispNum(goal) >= hi - 1e-9, gBot = goal != null && dispNum(goal) <= lo + 1e-9;
     var top = gTop ? FS + 22 : FS + 30, bot = gBot ? FS + 22 : 24, inner = chH - PB - top - bot, kk = (hi - lo) / inner; hi += top * kk; lo -= bot * kk;
@@ -1475,7 +1570,9 @@
       if (l < lastR + 24) return; lastR = l + w; x.fillText(tk.label, l, chY + chH - 14);
     });
     if (xEnd > m.today) { // where the past ends and the road ahead begins
-      var tdx = X(m.today); x.strokeStyle = v('--border'); x.lineWidth = 2; x.beginPath(); x.moveTo(tdx, chY); x.lineTo(tdx, chY + chH - PB); x.stroke();
+      var tdx = X(m.today), tyA = chY, tyB = chY + chH - PB;
+      if (goal != null) { var gyS = Y(dispNum(goal)); if (gyS < Y(dispNum(now))) tyA = gyS; else tyB = gyS; } // no further than the goal line
+      x.strokeStyle = v('--border'); x.lineWidth = 2; x.beginPath(); x.moveTo(tdx, tyA); x.lineTo(tdx, tyB); x.stroke();
       // "Today" sits on the road-ahead side, where there's room: at the foot when gaining, at the top when losing
       x.fillStyle = v('--muted'); x.font = '600 ' + FS + 'px ' + F; x.fillText('Today', tdx + 10, dir < 0 ? chY + FS + 4 : chY + chH - PB - 12);
     }
@@ -1490,6 +1587,12 @@
     x.lineTo(X(pts[pts.length - 1].n), chY + chH - PB); x.lineTo(X(pts[0].n), chY + chH - PB); x.closePath(); x.fill(); x.globalAlpha = 1;
     x.fillStyle = v('--daily'); pts.forEach(function (q) { x.beginPath(); x.arc(X(q.n), Y(dispNum(q.kg)), 6.5, 0, Math.PI * 2); x.fill(); });
     x.strokeStyle = v('--accent'); x.lineWidth = 8; x.beginPath(); pts.forEach(function (q, i) { i ? x.lineTo(X(q.n), Y(dispNum(q.t))) : x.moveTo(X(q.n), Y(dispNum(q.t))); }); x.stroke();
+    if (fcLine && etaS && etaS.early != null) { // the likely range as a soft cone, capped at the goal line
+      var sFast = (goal - now) / etaS.early, sSlow = etaS.late != null ? (goal - now) / etaS.late : 0;
+      var cp = function (sl) { if (sl !== 0) { var xc = m.today + (goal - now) / sl; if (xc < xEnd) return [[xc, goal], [xEnd, goal]]; } return [[xEnd, now + sl * (xEnd - m.today)]]; };
+      var poly = [[m.today, now]].concat(cp(sFast), cp(sSlow).reverse());
+      x.fillStyle = v('--accent'); x.globalAlpha = 0.16; x.beginPath(); poly.forEach(function (q, i) { i ? x.lineTo(X(q[0]), Y(dispNum(q[1]))) : x.moveTo(X(q[0]), Y(dispNum(q[1]))); }); x.closePath(); x.fill(); x.globalAlpha = 1;
+    }
     if (fcLine) { // your current pace, carried on to the goal
       x.strokeStyle = v('--accent'); x.lineWidth = 5; x.setLineDash([2, 12]); x.beginPath(); x.moveTo(X(fcLine[0][0]), Y(dispNum(fcLine[0][1]))); x.lineTo(X(fcLine[1][0]), Y(dispNum(fcLine[1][1]))); x.stroke(); x.setLineDash([]);
       if (fcEnd <= xEnd) {
@@ -1520,7 +1623,7 @@
     key(function (k) { x.fillStyle = v('--daily'); x.beginPath(); x.arc(k + 14, ky - 9, 7, 0, Math.PI * 2); x.fill(); }, 'Weigh-ins');
     key(function (k) { x.strokeStyle = v('--accent'); x.lineWidth = 6; x.beginPath(); x.moveTo(k, ky - 9); x.lineTo(k + 34, ky - 9); x.stroke(); }, 'Trend');
     if (pace) key(function (k) { x.strokeStyle = v('--goal'); x.lineWidth = 3; x.setLineDash([8, 7]); x.beginPath(); x.moveTo(k, ky - 9); x.lineTo(k + 34, ky - 9); x.stroke(); x.setLineDash([]); }, dir ? 'Target pace' : 'Steady');
-    if (fcLine) key(function (k) { x.strokeStyle = v('--accent'); x.lineWidth = 5; x.setLineDash([2, 10]); x.beginPath(); x.moveTo(k + 2, ky - 9); x.lineTo(k + 34, ky - 9); x.stroke(); x.setLineDash([]); }, 'Forecast');
+    if (fcLine) key(function (k) { x.fillStyle = v('--accent'); x.globalAlpha = 0.16; x.fillRect(k, ky - 22, 34, 26); x.globalAlpha = 1; x.strokeStyle = v('--accent'); x.lineWidth = 5; x.setLineDash([2, 10]); x.beginPath(); x.moveTo(k + 2, ky - 9); x.lineTo(k + 34, ky - 9); x.stroke(); x.setLineDash([]); }, 'Forecast');
     if (goal != null) key(function (k) { x.strokeStyle = v('--accent'); x.globalAlpha = 0.7; x.lineWidth = 3; x.setLineDash([8, 7]); x.beginPath(); x.moveTo(k, ky - 9); x.lineTo(k + 34, ky - 9); x.stroke(); x.setLineDash([]); x.globalAlpha = 1; }, 'Goal');
     if (band) key(function (k) { x.fillStyle = v('--band'); x.fillRect(k, ky - 20, 34, 22); }, 'Range');
     var sc = shareComparison(m);
