@@ -4,7 +4,7 @@
   'use strict';
 
   var KEY = 'purpleturtle.v1'; // kept from the app's old name so existing weigh-ins carry over
-  var VERSION = '2.13';
+  var VERSION = '2.14';
   var LB = 0.45359237;          // kg per lb
   var KCAL_PER_KG = 7700;       // approx. energy in 1 kg of body-weight change
   var ALPHA = 0.1;
@@ -242,14 +242,19 @@
       return '<button type="button" data-act="' + act + '" data-v="' + o[0] + '" aria-pressed="' + (String(cur) === String(o[0])) + '">' + o[1] + '</button>';
     }).join('') + '</div>';
   }
-  // A simple bottom sheet for explanations
-  function sheet(title, html) {
+  // A simple bottom sheet: an explanation ("Got it"), or a question with opts.ok / opts.onOk and a Cancel
+  function sheet(title, html, opts) {
     var back = document.createElement('div'); back.className = 'sheet-back';
-    back.innerHTML = '<div class="sheet" role="dialog" aria-modal="true" aria-label="' + esc(title) + '"><h2 class="sheet-title">' + esc(title) + '</h2><div class="sheet-body">' + html + '</div><button type="button" class="btn secondary" data-close>Got it</button></div>';
+    var btns = opts ? '<div class="sheet-btns"><button type="button" class="btn" data-ok>' + esc(opts.ok) + '</button><button type="button" class="btn secondary" data-close>Cancel</button></div>'
+      : '<button type="button" class="btn secondary" data-close>Got it</button>';
+    back.innerHTML = '<div class="sheet' + (opts ? ' ask' : '') + '" role="dialog" aria-modal="true" aria-label="' + esc(title) + '"><h2 class="sheet-title">' + esc(title) + '</h2><div class="sheet-body">' + html + '</div>' + btns + '</div>';
     function close() { back.classList.add('out'); setTimeout(function () { back.remove(); }, 200); }
-    back.addEventListener('click', function (e) { if (e.target === back || e.target.hasAttribute('data-close')) close(); });
+    back.addEventListener('click', function (e) {
+      if (e.target === back || e.target.hasAttribute('data-close')) close();
+      else if (e.target.hasAttribute('data-ok')) { close(); opts.onOk(); }
+    });
     document.body.appendChild(back); requestAnimationFrame(function () { back.classList.add('in'); });
-    back.querySelector('[data-close]').focus();
+    back.querySelector(opts ? '[data-ok]' : '[data-close]').focus();
   }
   var toastT;
   function toast(m, kind) { var t = document.getElementById('toast'); t.textContent = m; t.className = 'toast' + (kind ? ' ' + kind : ''); t.hidden = false; clearTimeout(toastT); toastT = setTimeout(function () { t.hidden = true; }, 2400); }
@@ -1310,7 +1315,8 @@
       '<div class="field"><label class="lbl" for="s-name">First name</label><input id="s-name" class="text" type="text" maxlength="30" value="' + esc(p.name) + '" data-change="name"></div>' +
       '<div class="field"><span class="lbl">Units</span>' + seg('units', [['kg', 'kg'], ['st', 'st &amp; lb'], ['lb', 'lb']], p.units, true) + '</div></section>';
     h += '<section class="card"><h2 class="section-title">Gym</h2><div class="group"><div class="lrow"><span class="lbl">Include Gym Tracker</span>' + seg('gym', [['0', 'Off'], ['1', 'On']], S.gym ? '1' : '0') + '</div>' +
-      '<p class="hint">Adds a Gym button next to settings for logging workouts. Turning it off hides it but keeps anything you’ve logged.</p></div></section>';
+      '<p class="hint">Adds a Gym button next to settings for logging workouts. Turning it off hides it but keeps anything you’ve logged.</p></div>' +
+      (S.gym ? '<div class="group">' + gymFileBtn('Import workouts', 'btn secondary') + '<p class="hint">' + (hasWorkouts() ? S.training.workouts.length + ' workouts so far. ' : '') + 'Add sessions from Gym Log or a workout history file. Sessions you already have are skipped.</p></div>' : '') + '</section>';
     h += '<section class="card"><h2 class="section-title">Goal</h2>' + seg('goal', [['lose', 'Lose'], ['maintain', 'Maintain'], ['gain', 'Gain'], ['track', 'Track']], p.goal, true);
     if (p.goal === 'maintain') h += maintainFields('s-goal', 'settings', p.target, p.tol || 1, 'tol', true);
     else if (p.goal === 'track') h += '<p class="hint">Just your trend and weigh-ins: no targets, no pace colours.</p>';
@@ -1345,7 +1351,7 @@
       '<button type="button" class="btn secondary" data-act="share">Share my chart as an image</button>' +
       '<button type="button" class="btn secondary" data-act="export">Export backup</button>' +
       '<label class="btn secondary filebtn">Import backup<input type="file" accept="application/json,.json" data-change="import" class="hidden"></label></div>' +
-      '<p class="hint">Your weigh-ins live only on this phone, in this browser. Export a backup now and then (to iCloud or Google Drive, say) so a new phone doesn’t mean starting again.</p></div></section>';
+      '<p class="hint">Your weigh-ins' + (hasWorkouts() ? ' and workouts' : '') + ' live only on this phone, in this browser. Export a backup now and then (to iCloud or Google Drive, say) so a new phone doesn’t mean starting again.</p></div></section>';
     h += '<section class="card"><h2 class="section-title">Advanced</h2><div class="group">' +
       '<div class="lrow"><span class="lbl" id="fast-l">Faster-reacting trend line</span>' + seg('fast', [['0', 'Off'], ['1', 'On']], S.fast ? '1' : '0') + '</div>' +
       '<div class="explain"><p>Adds a second, orange line to your chart alongside your main purple trend.</p>' +
@@ -1355,6 +1361,218 @@
       '<p>Your trend number, goal date, calorie estimate and the turtle\u2019s comments always use the main trend.</p></div></div></section>';
     h += '<div class="page-foot"><button type="button" class="textbtn danger" data-act="reset">Delete everything and start again</button>';
     h += '<p class="hint">Terrapin ' + VERSION + ' · No accounts, no tracking, nothing uploaded.</p></div>';
+    return h;
+  }
+
+  // ======================================================================
+  // Gym: workout history (import, merge, browse). Logging comes later.
+  // S.training = { exercises: [{id, name, hold, perSide}], plan, workouts: [...] }
+  //   hold: barbell (weight includes the bar) | pair (one dumbbell's weight, both hands) | single | body (+added / band)
+  //   workout: { id, date, workout, n, label, source, entries: [{ ex, slot?, plan?, bar?, note?, nameAtTime?, sets: [{w, r, note?, at?, band?}] }], note?, start?, end?, partial?, importedAt }
+  // ======================================================================
+  function training() { if (!S.training) S.training = { exercises: [], plan: null, workouts: [] }; return S.training; }
+  function hasWorkouts() { return !!(S.training && S.training.workouts.length); }
+  function wKey(w) { return w.date + '|' + (w.label || w.id); }
+  function exMap(T) { var m = {}; (T || training()).exercises.forEach(function (e) { m[e.id] = e; }); return m; }
+  function setKg(x, s) { return x && s.w > 0 && x.hold !== 'body' ? s.w * s.r * (x.hold === 'pair' ? 2 : 1) * (x.perSide ? 2 : 1) : 0; }
+  function entryKg(e, EX) { return e.sets.reduce(function (a, s) { return a + setKg(EX[e.ex], s); }, 0); }
+  function sessKg(w, EX) { return w.entries.reduce(function (a, e) { return a + entryKg(e, EX); }, 0); }
+  function sessSets(w) { return w.entries.reduce(function (a, e) { return a + e.sets.length; }, 0); }
+  function fmtT(kg) { return (kg / 1000).toFixed(1) + ' t'; }
+  function fmtKgInt(kg) { return Math.round(kg).toLocaleString('en-GB') + ' kg'; }
+  function numFmt(v) { return String(Math.round(v * 100) / 100); }
+  function hm(iso) { var t = new Date(iso); return pad(t.getHours()) + ':' + pad(t.getMinutes()); }
+  function wTitle(w) {
+    var p = S.training && S.training.plan, t = p && p.workouts.filter(function (x) { return x.id === w.workout; })[0];
+    return t && t.title ? t.title : 'Session ' + (w.workout || '');
+  }
+  function fmtShort(iso) { var p = iso.split('-'); return +p[2] + ' ' + MONTHS[+p[1] - 1]; }
+
+  // Gym Log (the stand-alone app) — its exercise ids and plan, so its backups can be read
+  var GL_EX = {
+    squat: ['Back squat', 'barbell'], incline: ['Incline dumbbell press', 'pair'], bor: ['Bent-over barbell row', 'barbell'],
+    ohtri: ['Overhead triceps extension', 'single'], curl: ['Barbell curls', 'barbell'], bench: ['Barbell bench press', 'barbell'],
+    csrow: ['Chest-to-bench row', 'pair'], rdl: ['Romanian deadlift', 'barbell'], lunge: ['Reverse lunges', 'pair', true],
+    pullup: ['Pull-ups', 'body'], deadlift: ['Deadlift', 'barbell'], fly: ['Dumbbell flys', 'pair'], hip: ['Barbell hip thrusts', 'barbell']
+  };
+  var GL_PLAN = {
+    A: ['Legs priority', [['squat', 4, 6, 10, 180, 5], ['incline', 3, 6, 10, 120, 2.5], ['bor', 3, 8, 12, 120, 2.5], ['ohtri', 3, 10, 15, 90, 2.5], ['curl', 3, 10, 15, 60, 2.5]]],
+    B: ['Push priority', [['bench', 4, 6, 10, 180, 2.5], ['csrow', 3, 8, 12, 120, 2.5], ['rdl', 3, 6, 10, 150, 5], ['lunge', 4, 8, 12, 120, 2.5], ['curl', 3, 10, 15, 60, 2.5]]],
+    C: ['Pull priority', [['pullup', 4, 1, 8, 120, 2.5], ['deadlift', 3, 5, 8, 180, 5], ['fly', 3, 10, 15, 120, 2.5], ['hip', 3, 8, 12, 120, 5], ['ohtri', 3, 10, 15, 90, 2.5]]]
+  };
+  function fromGymLog(g) {
+    var exercises = Object.keys(GL_EX).map(function (id) { var x = GL_EX[id]; return { id: id, name: x[0], hold: x[1], perSide: !!x[2] }; });
+    var plan = { name: 'A/B/C full body', rotation: g.next ? { next: g.next.l, n: g.next.n } : null, workouts: Object.keys(GL_PLAN).map(function (k) {
+      return { id: k, name: 'Session ' + k, title: GL_PLAN[k][0], slots: GL_PLAN[k][1].map(function (r) { return { slot: k + '-' + r[0], ex: r[0], sets: r[1], lo: r[2], hi: r[3], rest: r[4], step: r[5], dropAsNeeded: true }; }) };
+    }) };
+    var by = {}, order = [];
+    g.sets.slice().sort(function (a, b) { return a.d < b.d ? -1 : a.d > b.d ? 1 : (a.at || 0) - (b.at || 0) || a.id - b.id; }).forEach(function (x) {
+      if (!GL_EX[x.ex] || !x.s) return;
+      var k = x.d + '|' + x.s; if (!by[k]) { by[k] = { sets: [], partial: false }; order.push(k); }
+      if (!x.at) by[k].partial = true; // top sets carried over from the Google Sheet, not whole sessions
+      by[k].sets.push(x);
+    });
+    var bars = (g.settings && g.settings.bars) || {};
+    var workouts = order.map(function (k) {
+      var b = by[k], d = k.split('|')[0], lab = k.split('|')[1], ents = [], idx = {};
+      b.sets.forEach(function (x) {
+        if (!(x.ex in idx)) { idx[x.ex] = ents.length; ents.push({ ex: x.ex, sets: [] }); if (GL_EX[x.ex][1] === 'barbell' && bars[x.ex]) ents[ents.length - 1].bar = bars[x.ex]; }
+        var s = { w: x.w, r: x.r }; if (x.at) s.at = new Date(x.at).toISOString(); if (x.band) s.band = x.band; if (x.t) s.note = 'Total reps across all sets';
+        ents[idx[x.ex]].sets.push(s);
+      });
+      var w = { id: 'w-' + d + '-' + lab, date: d, workout: lab.charAt(0), n: +lab.slice(1) || null, label: lab, source: 'Gym Log', entries: ents };
+      if (b.partial) w.partial = true;
+      var m = g.meta && g.meta[d + '|' + lab]; if (m && m.start) { w.start = new Date(m.start).toISOString(); if (m.end) w.end = new Date(m.end).toISOString(); }
+      ents.forEach(function (e) { if (GL_PLAN[w.workout] && GL_PLAN[w.workout][1].some(function (r) { return r[0] === e.ex; })) e.slot = w.workout + '-' + e.ex; });
+      return w;
+    });
+    return { exercises: exercises, plan: plan, workouts: workouts };
+  }
+  // Read any file the Gym can import: a workout history file, a Gym Log backup, or a Terrapin backup
+  function parseGymFile(o) {
+    if (!o || typeof o !== 'object') return null;
+    if (o.format === 'terrapin-gym' && Array.isArray(o.workouts)) return { exercises: o.exercises || [], plan: o.plan || null, workouts: o.workouts };
+    if (o.training && Array.isArray(o.training.workouts)) return o.training;
+    if (Array.isArray(o.sets) && o.sets.length && o.sets[0].ex && o.sets[0].d) return fromGymLog(o);
+    return null;
+  }
+  function validWorkout(w) {
+    return w && /^\d{4}-\d{2}-\d{2}$/.test(w.date) && Array.isArray(w.entries) && w.entries.every(function (e) {
+      return e && e.ex && Array.isArray(e.sets) && e.sets.every(function (s) { return s && typeof s.w === 'number' && typeof s.r === 'number'; });
+    });
+  }
+  // Work out what an import would add, without changing anything
+  function planImport(inc) {
+    var T = training(), have = {}, idMap = {}, newEx = [], EXH = exMap(T);
+    T.workouts.forEach(function (w) { have[wKey(w)] = w; });
+    (inc.exercises || []).forEach(function (e) {
+      if (!e || !e.id || !e.name) return;
+      var h = EXH[e.id];
+      if (!h) { idMap[e.id] = e.id; newEx.push({ id: e.id, name: String(e.name), hold: e.hold || 'barbell', perSide: !!e.perSide }); return; }
+      if (h.name.toLowerCase() === String(e.name).toLowerCase()) { idMap[e.id] = e.id; return; }
+      var n = 2; while (EXH[e.id + '-' + n]) n++;            // same id, different exercise: give it its own
+      idMap[e.id] = e.id + '-' + n; newEx.push({ id: idMap[e.id], name: String(e.name), hold: e.hold || 'barbell', perSide: !!e.perSide });
+    });
+    var add = [], upgrade = [], dup = 0, bad = 0;
+    (inc.workouts || []).forEach(function (w) {
+      if (!validWorkout(w)) { bad++; return; }
+      var c = JSON.parse(JSON.stringify(w));
+      c.entries.forEach(function (e) { if (idMap[e.ex]) e.ex = idMap[e.ex]; });
+      if (c.entries.some(function (e) { return !EXH[e.ex] && !newEx.some(function (x) { return x.id === e.ex; }); })) { bad++; return; }
+      var ex = have[wKey(c)];
+      if (!ex) add.push(c);
+      else if (ex.partial && !c.partial) upgrade.push(c);   // a full record replaces a top-sets-only one
+      else dup++;
+    });
+    return { newEx: newEx, add: add, upgrade: upgrade, dup: dup, bad: bad, plan: !T.plan && inc.plan && Array.isArray(inc.plan.workouts) ? inc.plan : null, total: (inc.workouts || []).length };
+  }
+  function applyImport(pi) {
+    var T = training(), now = todayISO();
+    pi.newEx.forEach(function (e) { T.exercises.push(e); });
+    if (pi.plan) T.plan = pi.plan;
+    var up = {}; pi.upgrade.forEach(function (w) { up[wKey(w)] = w; });
+    T.workouts = T.workouts.map(function (w) { var u = up[wKey(w)]; if (u) { u.importedAt = now; return u; } return w; });
+    pi.add.forEach(function (w) { w.importedAt = now; T.workouts.push(w); });
+    T.workouts.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : (a.start || '') < (b.start || '') ? -1 : 1; });
+    T.started = true;
+  }
+  function importSheet(pi, fileName) {
+    var EX = exMap(training()); pi.newEx.forEach(function (e) { EX[e.id] = e; });
+    var ws = pi.add.concat(pi.upgrade), dates = ws.map(function (w) { return w.date; }).sort();
+    var sets = ws.reduce(function (a, w) { return a + sessSets(w); }, 0), kg = ws.reduce(function (a, w) { return a + sessKg(w, EX); }, 0);
+    var row = function (k, v) { return '<div><span>' + k + '</span><span>' + v + '</span></div>'; };
+    var facts = (pi.add.length ? row('Sessions', pi.add.length + ' new') : '') +
+      (pi.upgrade.length ? row('Filled in', pi.upgrade.length + (pi.upgrade.length === 1 ? ' best-sets-only session' : ' best-sets-only sessions')) : '') +
+      row('Dates', fmtShort(dates[0]) + (dates.length > 1 && dates[dates.length - 1] !== dates[0] ? ' – ' + fmtShort(dates[dates.length - 1]) : '')) +
+      row('Sets', sets + ' · ' + fmtT(kg) + ' lifted') +
+      (pi.newEx.length ? row('New exercises', pi.newEx.length) : '');
+    if (pi.plan) facts += row('Plan', pi.plan.workouts.map(function (x) { return x.id; }).join(', ').replace(/, ([^,]*)$/, ' and $1') + (pi.plan.rotation && pi.plan.rotation.next ? ' · ' + esc(pi.plan.rotation.next) + (pi.plan.rotation.n || '') + ' next' : ''));
+    facts += row('Already in Terrapin', pi.dup ? pi.dup + (pi.dup === 1 ? ' session' : ' sessions') : 'None');
+    if (pi.bad) facts += row('Couldn’t read', pi.bad + (pi.bad === 1 ? ' session' : ' sessions'));
+    sheet('Import workouts?', '<span class="chip">' + esc(fileName) + '</span><div class="facts">' + facts + '</div>' +
+      '<p class="sheet-note">Nothing you’ve logged is changed or removed. Sessions already here are skipped.</p>',
+      { ok: 'Import ' + ws.length + (ws.length === 1 ? ' session' : ' sessions'), onOk: function () {
+        applyImport(pi); save(); gymOpen = null; S.ui.section = 'gym'; go('home');
+        toast('Imported ' + ws.length + (ws.length === 1 ? ' session' : ' sessions'), 'ok');
+      } });
+  }
+  function readGymFile(file) {
+    var fr = new FileReader();
+    fr.onload = function () {
+      var inc = null; try { inc = parseGymFile(JSON.parse(fr.result)); } catch (e) {}
+      if (!inc) { toast('That file doesn’t have any workouts in it', 'err'); return; }
+      var pi = planImport(inc);
+      if (!pi.add.length && !pi.upgrade.length) { toast(pi.dup ? 'Nothing new: all ' + pi.dup + ' sessions are already here' : 'Couldn’t read the workouts in that file', pi.dup ? '' : 'err'); return; }
+      importSheet(pi, file.name);
+    };
+    fr.readAsText(file);
+  }
+
+  // ----- Gym screens -----
+  var gymOpen = null, gymScroll = 0;
+  function gymFileBtn(label, cls) { return '<label class="' + cls + ' filebtn">' + label + '<input type="file" accept="application/json,.json" data-change="gymImport" class="hidden"></label>'; }
+  function viewGym() {
+    var T = S.training;
+    if (gymOpen && T) { var w = T.workouts.filter(function (x) { return x.id === gymOpen; })[0]; if (w) return viewSession(w); gymOpen = null; }
+    if (!T || (!T.started && !T.workouts.length)) {
+      return homeHeader() + '<section class="soon"><span class="soon-icon">' + I.dumbbell + '</span><h2 class="t-title">Your gym log</h2>' +
+        '<p class="hint lead">Bring in the workouts you’ve already done, or start from today. You can import more later in Settings.</p>' +
+        '<div class="choice">' + gymFileBtn('Import workouts', 'btn') + '<button type="button" class="btn secondary" data-act="gymFresh">Start fresh</button></div>' +
+        '<p class="hint">Works with Terrapin backups, Gym Log backups and workout history files.</p></section>';
+    }
+    var EX = exMap(T), ws = T.workouts.slice().sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : (a.start || '') < (b.start || '') ? 1 : -1; });
+    if (!ws.length) {
+      return homeHeader() + '<section class="soon"><span class="soon-icon">' + I.dumbbell + '</span><h2 class="t-title">No workouts yet</h2>' +
+        '<p class="hint lead">Logging workouts in Terrapin is coming soon. Until then you can import them from Gym Log.</p>' +
+        '<div class="choice">' + gymFileBtn('Import workouts', 'btn secondary') + '</div></section>';
+    }
+    var tot = ws.reduce(function (a, w) { return a + sessKg(w, EX); }, 0), sets = ws.reduce(function (a, w) { return a + sessSets(w); }, 0);
+    var h = homeHeader() + '<div class="grid2"><div class="tile"><span class="k">Sessions</span><span class="v num">' + ws.length + '</span><span class="s">since ' + fmtShort(ws[ws.length - 1].date) + '</span></div>' +
+      '<div class="tile"><span class="k">Lifted, all time</span><span class="v num">' + fmtT(tot) + '</span><span class="s">' + sets + ' sets</span></div></div>';
+    var by = {}, months = [];
+    ws.forEach(function (w) { var m = w.date.slice(0, 7); if (!by[m]) { by[m] = []; months.push(m); } by[m].push(w); });
+    var MONTHS_L = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    months.forEach(function (m) {
+      var list = by[m], yr = m.slice(0, 4) !== todayISO().slice(0, 4) ? ' ' + m.slice(0, 4) : '';
+      h += '<section class="card"><div class="mhead"><h2 class="section-title">' + MONTHS_L[+m.slice(5) - 1] + yr + '</h2><span class="hint">' + list.length + (list.length === 1 ? ' session' : ' sessions') + ' · ' + fmtT(list.reduce(function (a, w) { return a + sessKg(w, EX); }, 0)) + '</span></div><div class="sess-list">';
+      list.forEach(function (w) {
+        h += '<button type="button" class="sess" data-act="openSess" data-id="' + esc(w.id) + '"><span class="badge">' + esc(w.label || w.workout || '•') + '</span>' +
+          '<span class="mid"><b>' + fmtDay(w.date, true) + '</b><span>' + esc(wTitle(w)) + ' · ' + (w.partial ? 'best sets only' : sessSets(w) + ' sets') + '</span></span>' +
+          '<span class="rt num">' + fmtT(sessKg(w, EX)) + I.fwd + '</span></button>';
+      });
+      h += '</div></section>';
+    });
+    return h;
+  }
+  function viewSession(w) {
+    var EX = exMap(), kg = sessKg(w, EX);
+    var h = '<header class="head"><button type="button" class="iconbtn" data-act="closeSess" aria-label="Back to history">' + I.back + '</button>' +
+      '<div class="head-titles grow"><span class="eyebrow">' + fmtDay(w.date, true) + ' · ' + esc(wTitle(w)) + '</span><h1 class="brand">Session ' + esc(w.label || w.workout || '') + '</h1></div></header>';
+    var mins = w.start && w.end ? Math.round((new Date(w.end) - new Date(w.start)) / 60000) : null;
+    h += '<div class="grid2"><div class="tile"><span class="k">Lifted</span><span class="v num">' + fmtKgInt(kg) + '</span><span class="s">' + sessSets(w) + ' sets · ' + w.entries.length + (w.entries.length === 1 ? ' exercise' : ' exercises') + '</span></div>' +
+      (mins != null ? '<div class="tile"><span class="k">Time</span><span class="v num">' + mins + ' min</span><span class="s">' + hm(w.start) + '–' + hm(w.end) + '</span></div>'
+        : '<div class="tile"><span class="k">From</span><span class="v long">' + (w.source === 'notes' ? 'Your notes' : esc(w.source || 'Import')) + '</span><span class="s">' + (w.importedAt ? 'imported ' + fmtShort(w.importedAt) : (w.partial ? 'best sets only' : '')) + '</span></div>') + '</div>';
+    if (w.partial) h += '<p class="snote">Only your best sets were recorded for this session.</p>';
+    if (w.note) h += '<p class="snote">' + esc(w.note) + '</p>';
+    var prev = w.start || null, timed = false;
+    w.entries.forEach(function (e) {
+      var x = EX[e.ex] || { name: e.ex, hold: 'barbell' }, t = entryKg(e, EX);
+      var how = [];
+      if (e.nameAtTime && e.nameAtTime !== x.name) how.push('Logged as “' + esc(e.nameAtTime) + '”');
+      if (x.hold === 'pair') how.push('Weight per dumbbell'); else if (x.hold === 'barbell' && e.bar) how.push('Includes ' + numFmt(e.bar) + ' kg bar');
+      if (x.perSide) how.push('reps per side');
+      h += '<section class="card ex-card"><div class="exhead"><div class="exh"><h2 class="ex-name">' + esc(x.name) + '</h2>' + (t ? '<span class="hint num">' + fmtKgInt(t) + '</span>' : '') + '</div>' +
+        (e.plan ? '<p class="hint">' + esc(e.plan) + '</p>' : '') + (how.length ? '<p class="hint">' + how.join(' · ').replace(/^r/, 'R') + '</p>' : '') + '</div><div class="sets">';
+      e.sets.forEach(function (s, i) {
+        var wt = x.hold === 'body' ? (s.w > 0 ? '+' + numFmt(s.w) + ' kg' : s.band ? esc(s.band) + ' band' : 'Bodyweight') : numFmt(s.w) + ' kg';
+        if (x.hold === 'body' && s.w > 0 && s.band) wt += ' · ' + esc(s.band) + ' band';
+        var tm = '';
+        if (s.at) { timed = true; tm = hm(s.at); if (prev) { var g = Math.round((new Date(s.at) - new Date(prev)) / 1000); if (g >= 0 && g < 3600) tm += ' · +' + Math.floor(g / 60) + ':' + pad(g % 60); } prev = s.at; }
+        h += '<div class="set"><span class="n num">' + (i + 1) + '</span><span class="wr num">' + wt + ' × ' + s.r + '</span><span class="tm num">' + tm + '</span>' + (s.note ? '<span class="note">' + esc(s.note) + '</span>' : '') + '</div>';
+      });
+      h += '</div>' + (e.note ? '<p class="enote">' + esc(e.note) + '</p>' : '') + '</section>';
+    });
+    if (timed) h += '<p class="hint page-note">Times are when each set was logged. The gap since the one before includes doing the set, not just resting.</p>';
     return h;
   }
 
@@ -1371,10 +1589,6 @@
     if (screen === 'prompt') setTimeout(function () { var i = document.getElementById(units() === 'st' ? 'tw-st' : 'tw'); if (i) i.focus(); }, 60);
   }
   function go(s) { screen = s; render(); window.scrollTo(0, 0); }
-  function viewGym() {
-    return homeHeader() + '<section class="soon"><span class="soon-icon">' + I.dumbbell + '</span><h2 class="t-title">Coming soon</h2>' +
-      '<p class="hint lead">Workout logging is on its way. Your sessions, lifts and milestones will live here.</p></section>';
-  }
   var LIGHTQ = window.matchMedia('(prefers-color-scheme: light)');
   if (LIGHTQ.addEventListener) LIGHTQ.addEventListener('change', function () { if (S.theme !== 'dark' && S.theme !== 'light') { applyTheme(); render(); } });
   function applyTheme() {
@@ -1398,7 +1612,10 @@
     setGoal: function (el) { captureSetup(); form.goal = el.dataset.v; if (form.goal === 'lose' || form.goal === 'gain') form.pace = clampPace(form.goal, form.pace); render(); },
     setTol: function (el) { captureSetup(); form.tol = +el.dataset.v; render(); },
     setGym: function () { captureSetup(); form.gym = !form.gym; render(); var b = document.querySelector('.optin'); if (b) b.focus({ preventScroll: true }); },
-    section: function (el) { S.ui.section = el.dataset.v; save(); render(); window.scrollTo(0, 0); var b = document.querySelector('.head-btns [data-act=section]'); if (b) b.focus({ preventScroll: true }); },
+    gymFresh: function () { training().started = true; save(); render(); },
+    openSess: function (el) { gymScroll = window.scrollY; gymOpen = el.dataset.id; render(); window.scrollTo(0, 0); },
+    closeSess: function () { var id = gymOpen; gymOpen = null; render(); window.scrollTo(0, gymScroll); var b = document.querySelector('.sess[data-id="' + id + '"]'); if (b) b.focus({ preventScroll: true }); },
+    section: function (el) { gymOpen = null; S.ui.section = el.dataset.v; save(); render(); window.scrollTo(0, 0); var b = document.querySelector('.head-btns [data-act=section]'); if (b) b.focus({ preventScroll: true }); },
     gym: function (el) { S.gym = el.dataset.v === '1'; if (!S.gym) S.ui.section = 'weight'; save(); render(); },
     tol: function (el) { S.profile.tol = +el.dataset.v; save(); render(); },
     start: function () {
@@ -1495,14 +1712,19 @@
       else { S.profile.units = el.value; save(); }
       render();
     }
+    else if (k === 'gymImport' && el.files[0]) { readGymFile(el.files[0]); el.value = ''; }
     else if (k === 'import' && el.files[0]) {
       var fr = new FileReader();
       fr.onload = function () {
         try {
           var s = JSON.parse(fr.result);
           if (!s || !Array.isArray(s.weights) || !s.profile) throw new Error('bad');
-          if (S.profile && !confirm('Replace everything on this phone with this backup (' + s.weights.length + ' weigh-ins)?')) return;
-          localStorage.setItem(KEY, JSON.stringify(s)); S = load(); form = null; applyTheme(); go(chooseScreen()); toast('Backup restored', 'ok');
+          var nw = s.training && s.training.workouts ? s.training.workouts.length : 0;
+          if (S.profile && !confirm('Replace your weigh-ins and settings with this backup (' + s.weights.length + ' weigh-ins' + (nw ? ', ' + nw + ' workouts' : '') + ')?' + (hasWorkouts() ? ' Workouts are added to the ones already here.' : ''))) return;
+          var keep = S.training;
+          localStorage.setItem(KEY, JSON.stringify(s)); S = load(); form = null;
+          if (keep && keep.workouts && keep.workouts.length) { var mine = S.training; S.training = keep; if (mine) { var pi = planImport(mine); applyImport(pi); } save(); }
+          gymOpen = null; applyTheme(); go(chooseScreen()); toast('Backup restored', 'ok');
         } catch (err) { toast('That file isn’t a Terrapin backup', 'err'); }
       };
       fr.readAsText(el.files[0]);
