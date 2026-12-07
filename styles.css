@@ -109,7 +109,8 @@ svg { display: block; }
 
 .app {
   max-width: 30rem; margin: 0 auto; min-height: 100vh; min-height: 100dvh;
-  padding: calc(var(--s4) + env(safe-area-inset-top)) var(--s4) calc(var(--s5) + env(safe-area-inset-bottom));
+  /* 32px under the status bar: iOS darkens about the first 30px below it (measured on an iPhone screenshot), so the header starts clear of it */
+  padding: calc(var(--s6) + env(safe-area-inset-top)) var(--s4) calc(var(--s5) + env(safe-area-inset-bottom));
   display: flex; flex-direction: column; gap: var(--s3);
 }
 
