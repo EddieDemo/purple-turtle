@@ -4,7 +4,7 @@
   'use strict';
 
   var KEY = 'purpleturtle.v1'; // kept from the app's old name so existing weigh-ins carry over
-  var VERSION = '2.6';
+  var VERSION = '2.8';
   var LB = 0.45359237;          // kg per lb
   var KCAL_PER_KG = 7700;       // approx. energy in 1 kg of body-weight change
   var ALPHA = 0.1;
@@ -33,7 +33,7 @@
   }
   function save() {
     try { localStorage.setItem(KEY, JSON.stringify(S)); }
-    catch (e) { toast('Couldn’t save on this device'); }
+    catch (e) { toast('Couldn’t save on this device', 'err'); }
   }
 
   // ======================================================================
@@ -85,12 +85,30 @@
   // ======================================================================
   // Exponentially smoothed trend: each weigh-in moves the trend 10% of the way towards it.
   // After a gap of n days the step is 1-(0.9^n), so missed days don't make the trend lag.
+  // Warm start: rather than hanging everything on the first weigh-in (a watery day would skew the first fortnight),
+  // the trend starts at the average of your first 7 days, and the faster line starts with the direction those days show.
+  // Until you have 7 days, it uses what's there, so the start settles during week one. After that the trend only looks back.
+  function warmStart(ws) {
+    var d0 = dn(ws[0].d), fit = function (days) {
+      var pts = ws.filter(function (w) { return dn(w.d) - d0 <= days; }), n = pts.length, mx = 0, my = 0, sxx = 0, sxy = 0;
+      pts.forEach(function (w) { mx += dn(w.d) - d0; my += w.kg; }); mx /= n; my /= n;
+      pts.forEach(function (w) { var x = dn(w.d) - d0 - mx; sxx += x * x; sxy += x * (w.kg - my); });
+      return { mx: mx, my: my, sxx: sxx, slope: sxx > 0 ? sxy / sxx : 0 };
+    };
+    var lv = fit(6), dr = fit(13);
+    // Direction from the first fortnight, shrunk towards "steady" when there's little to go on,
+    // so a noisy first week can't fake a trend (the factor is about 0.3 after one week, 0.8 after two).
+    var b = dr.slope * dr.sxx / (dr.sxx + 56);
+    b = Math.max(-0.15, Math.min(0.15, b)); // and never more than about 1 kg a week either way
+    return { t: lv.my, L: lv.my - b * lv.mx, b: b };
+  }
   function series() {
     var ws = S.weights.slice().sort(function (a, b) { return a.d < b.d ? -1 : 1; });
     var out = [], t = null, prev = null, L = null, b = 0;
+    var ws0 = ws.length ? warmStart(ws) : null;
     ws.forEach(function (w) {
       var d = dn(w.d);
-      if (t == null) { t = w.kg; L = w.kg; }
+      if (t == null) { t = ws0.t; L = ws0.L; b = ws0.b; }
       else {
         var gap = Math.max(1, d - prev), a = 1 - Math.pow(1 - ALPHA, gap);
         t += a * (w.kg - t);
@@ -130,7 +148,7 @@
   var T_VB = [3.0, 8.3, 29.6, 11.75], T_AR = T_VB[2] / T_VB[3];
   var T_BODY = 'M3 23.5 C3 13.6 8.8 8.4 15.6 8.4 C20.00 8.40 23.08 10.65 24.71 13.43 L30.04 10.94 Q30.65 10.65 30.80 11.31 L31.00 12.20 Q31.55 15.60 29.60 16.90 C28.60 17.70 27.50 19.40 26.60 20.00 L26.6 24 L3 24 Z';
   var T_CUT = 'M0 20.0 L3.26 20.0 C7.11 20.0 10.58 17.92 10.96 16.80 C11.16 17.92 12.95 20.0 14.93 20.0 C18.78 20.0 22.25 17.92 22.63 16.80 C22.83 17.92 24.62 20.0 26.60 20.0 L32 20.0 V32 H0 Z';
-  var T_EYE = [29.21, 12.82, 0.86];
+  var T_EYE = [29.05, 13.70, 0.86]; // centred a little lower in the head, so it doesn't crowd the top at small sizes
   var tid = 0;
   function turtle(h) {
     var id = 'tm' + (++tid), w = (h * T_AR).toFixed(1);
@@ -201,7 +219,7 @@
     back.querySelector('[data-close]').focus();
   }
   var toastT;
-  function toast(m) { var t = document.getElementById('toast'); t.textContent = m; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(function () { t.hidden = true; }, 2400); }
+  function toast(m, kind) { var t = document.getElementById('toast'); t.textContent = m; t.className = 'toast' + (kind ? ' ' + kind : ''); t.hidden = false; clearTimeout(toastT); toastT = setTimeout(function () { t.hidden = true; }, 2400); }
   function validKg(kg) { return kg != null && kg >= 25 && kg <= 320; }
   function upsert(iso, kg) {
     kg = Math.round(kg * 100) / 100;
@@ -330,7 +348,7 @@
     var change = wc == null ? 'Weekly change appears after 7 days' : flat ? 'Steady this week' : (wc < 0 ? '↓ ' : '↑ ') + fmtDelta(wc) + ' this week';
     var paired = !!said;
     var trendCard = '<section class="card hero' + (paired ? ' half' : '') + '"><div class="hero-label lrow-i">Your trend<button type="button" class="infobtn" data-act="info" aria-label="What is the trend?">' + I.info + '</button></div><div class="hero-num num' + (units() === 'st' ? ' st' : '') + '">' + bigW(m.now) + '</div>' +
-      '<div class="hero-change' + (wc == null || flat ? ' flat' : '') + '">' + change + '</div>' +
+      '<div class="hero-change' + (wc == null || (flat && p.goal !== 'maintain') ? ' flat' : ' ' + paceStatus(wc, m, p)) + '">' + change + '</div>' +
       (S.fast && m.sr.length >= 2 ? '<div class="hero-fast"><i></i>' + (paired ? 'Faster' : 'Faster trend') + ' <b class="num">' + fmtW(m.sr[m.sr.length - 1].f) + '</b></div>' : '') + '</section>';
     h += '<div class="below">';
     h += paired ? '<div class="pair">' + trendCard + '<section class="card say-card"><p class="say-text">' + esc(said) + '</p></section></div>' : trendCard;
@@ -381,7 +399,8 @@
       var w = weeklyBand(m, p);
       return '<span><i style="height:8px;border-radius:2px;background:var(--accent)"></i>Weekly trend change</span>' +
         '<span><i style="border-top:2px dashed var(--goal)"></i>' + (p.goal === 'maintain' ? 'Steady' : 'Target ' + fmtPace(p.pace).replace('/wk', '')) + '</span>' +
-        '<span><i style="height:8px;background:var(--band)"></i>' + (p.goal === 'maintain' ? 'Within ± ' + fmtDelta(w.band[1]) : 'Recommended ' + bandTxt(w)) + '</span>';
+        '<span><i style="height:8px;background:var(--band)"></i>' + (p.goal === 'maintain' ? 'Within ± ' + fmtDelta(w.band[1]) : 'Recommended ' + bandTxt(w)) + '</span>' +
+        (weeklyData(m).some(function (x) { return paceStatus(x.v, m, p) === 'fast'; }) ? '<span><i style="height:8px;border-radius:2px;background:var(--fast)"></i>' + (p.goal === 'maintain' ? 'Drifting' : 'Faster than range') + '</span>' : '');
     }
     if (tab === 'patterns') return '<span><i style="height:8px;border-radius:2px;background:var(--accent)"></i>Heavier than usual</span><span><i style="height:8px;border-radius:2px;background:var(--daily)"></i>Lighter than usual</span>';
     // The goal, today's value and the forecast date are labelled on the chart itself; the key covers only what isn't.
@@ -425,6 +444,15 @@
     var z = paceZone(p.goal, m.now) || [p.pace, p.pace];
     return { dir: dir, target: dir * p.pace, band: dir > 0 ? [z[0], z[1]] : [-z[1], -z[0]], zone: z };
   }
+  // How a week's change sits against your plan: 'in' (inside your recommended range), 'fast' (faster than it), 'slow' (slower, or the other way).
+  // Colour follows this, never the direction of the weight itself: 'in' is teal, 'fast' amber, 'slow' stays neutral.
+  function paceStatus(v, m, p) {
+    if (v == null) return '';
+    var b = weeklyBand(m, p);
+    if (!b.dir) return Math.abs(v) <= 0.1 ? 'in' : 'fast';
+    var x = v * b.dir;
+    return x > b.zone[1] + 0.005 ? 'fast' : x >= b.zone[0] - 0.005 ? 'in' : 'slow';
+  }
   function bandTxt(w) {
     var z = w.zone, f = function (v) { return units() === 'kg' ? String(v) : String(Math.round(toLb(v) * 10) / 10); };
     return f(z[0]) + '–' + f(z[1]);
@@ -463,7 +491,7 @@
     var bw = (W - PL - PR) / Math.max(wk.length, 1), showVals = bw >= 34, every = Math.max(1, Math.ceil(44 / bw));
     wk.forEach(function (x, i) {
       var v = dispDelta(x.v), bx = PL + i * bw + bw * 0.2, w = Math.max(2, bw * 0.6), y0 = Y(Math.max(v, 0)), hh = Math.max(1, Math.abs(Y(v) - Y(0)));
-      s += '<rect x="' + bx.toFixed(1) + '" y="' + y0.toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + hh.toFixed(1) + '" rx="' + Math.min(5, w / 3).toFixed(1) + '" fill="var(--accent)" fill-opacity="' + (x.current ? 0.55 : 1) + '"/>';
+      s += '<rect x="' + bx.toFixed(1) + '" y="' + y0.toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + hh.toFixed(1) + '" rx="' + Math.min(5, w / 3).toFixed(1) + '" fill="' + (paceStatus(x.v, m, p) === 'fast' ? 'var(--fast)' : 'var(--accent)') + '" fill-opacity="' + (x.current ? 0.55 : 1) + '"/>';
       if (showVals) s += '<text x="' + (bx + w / 2).toFixed(1) + '" y="' + (v >= 0 ? Y(v) - 5 : Y(v) + 16).toFixed(1) + '" text-anchor="middle" style="font-weight:600;fill:var(--text)">' + fmtSigned(v, dp) + '</text>';
       if ((wk.length - 1 - i) % every === 0) s += '<text x="' + (bx + w / 2).toFixed(1) + '" y="' + (H - 4) + '" text-anchor="middle">' + (x.current ? 'This wk' : fmtDay(isoOf(x.mon))) + '</text>';
     });
@@ -783,8 +811,9 @@
     if (!dir || m.kcal == null) return '';
     var surplus = -m.kcal, target = dir * p.pace * KCAL_PER_KG / 7, diff = Math.round((surplus - target) / 50) * 50;
     var paceTxt = fmtPace(p.pace).replace('/wk', ' a week');
-    if (Math.abs(diff) < 50) return 'Right on your ' + paceTxt + ' pace';
-    return '≈ ' + Math.abs(diff).toLocaleString('en-GB') + ' kcal a day ' + (diff > 0 ? 'more' : 'less') + ' than your ' + paceTxt + ' pace needs';
+    var st = paceStatus(surplus * 7 / KCAL_PER_KG, m, p), dot = '<i class="sd ' + st + '" aria-hidden="true"></i>'; // judged against the same recommended range as the weekly chart
+    if (Math.abs(diff) < 50) return dot + 'Right on your ' + paceTxt + ' pace';
+    return dot + '≈ ' + Math.abs(diff).toLocaleString('en-GB') + ' kcal a day ' + (diff > 0 ? 'more' : 'less') + ' than your ' + paceTxt + ' pace needs';
   }
   function goalTile(m, p) {
     var dir = p.goal === 'lose' ? -1 : p.goal === 'gain' ? 1 : 0;
@@ -825,11 +854,12 @@
   function xTicks(xMin, xMax, rk) {
     var out = [], d;
     function dow(n) { return new Date(n * 864e5).getUTCDay(); }
-    if (rk === '2w' || rk === '1m') {
+    // Chosen by how many days are on screen, not the range's name: up to about 7 weeks, Mondays ("16 Nov"); longer, months
+    if (xMax - xMin <= 50) {
       for (d = xMin; d <= xMax; d++) if (dow(d) === 1) out.push({ n: d, label: fmtDay(isoOf(d)) });
       return out;
     }
-    var quarters = rk === 'all' && xMax - xMin > 240, step = quarters ? 3 : 1;
+    var quarters = xMax - xMin > 240, step = quarters ? 3 : 1, thisYear = new Date().getFullYear();
     var t0 = new Date(xMin * 864e5), y = t0.getUTCFullYear(), mo = t0.getUTCMonth() + 1;
     if (quarters) mo = Math.ceil(mo / 3) * 3;
     var first = true;
@@ -837,7 +867,8 @@
       if (mo > 11) { y += Math.floor(mo / 12); mo = mo % 12; }
       var n = Math.round(Date.UTC(y, mo, 1) / 864e5);
       if (n > xMax) break;
-      if (n >= xMin) { out.push({ n: n, label: MONTHS[mo] + (mo === 0 || (first && rk === 'all') ? ' ' + String(y).slice(2) : '') }); first = false; }
+      // "Dec", with the full year only on January or when the first month shown isn't this year ("Dec 2025"), never "Dec 26"
+      if (n >= xMin) { out.push({ n: n, label: MONTHS[mo] + (mo === 0 || (first && y !== thisYear) ? ' ' + y : '') }); first = false; }
       mo += step;
     }
     return out;
@@ -941,14 +972,19 @@
       var hw = tk.label.length * FS * 0.29, anchor = 'middle';
       if (EDGE) { if (x < EM || x > W - EM) return; if (x - hw < EM) anchor = 'start'; else if (x + hw > W - EM) anchor = 'end'; } // keep dates off the screen edge
       else if (x - hw < PL - 2) anchor = 'start'; else if (x + hw > W) anchor = 'end';
-      if (x - lastX < hw * 2 + 8) return; // would collide with the previous label
-      lastX = x;
+      var left = anchor === 'start' ? x : anchor === 'end' ? x - hw * 2 : x - hw;
+      if (left < lastX + 8) return; // would collide with the previous label (lastX is its right edge)
+      lastX = left + hw * 2;
       s += '<text x="' + x.toFixed(1) + '" y="' + (H - 4) + '" text-anchor="' + anchor + '">' + tk.label + '</text>';
     });
     if (rk === '2w') for (var dd = c.xMin; dd <= c.xMax; dd++) s += '<path d="M' + X(dd).toFixed(1) + ' ' + (H - PB) + 'v4" stroke="var(--border)" stroke-width="1"/>';
     if (c.fc) { // where real data ends and the forecast begins
-      var tx = X(c.today);
-      s += '<path d="M' + tx.toFixed(1) + ' ' + PT + 'V' + (H - PB) + '" stroke="var(--border)" stroke-width="1.5"/>';
+      var tx = X(c.today), ty0 = PT, ty1 = H - PB;
+      if (EDGE && goalIn && c.fc.goalAt) { // the goal's date sits at the right end of the goal line: stop the Today line short of it
+        var gy2 = Math.min(Math.max(Y(dispNum(c.goal)), 0.75), H - PB - 0.75), dw = ('≈ ' + fmtDate(isoOf(c.fc.goalAt)) + ' →').length * FS * 0.56;
+        if (tx > W - PR - EM - dw - 6) { if (gy2 < FS + 6) ty0 = gy2 + FS + 10; else ty1 = gy2 - FS - 10; }
+      }
+      s += '<path d="M' + tx.toFixed(1) + ' ' + ty0.toFixed(1) + 'V' + ty1.toFixed(1) + '" stroke="var(--border)" stroke-width="1.5"/>';
       // "Today" sits at the foot of the line, unless the data there would run into it (usually when losing)
       var hitsToday = EDGE && c.pts.some(function (q) { var qx = X(q.n); if (qx < tx - FS * 3.2 || qx > tx) return false; return [q.kg, q.t, S.fast ? q.f : q.t].some(function (v) { return Y(dispNum(v)) > H - PB - FS - 10; }); });
       if (EDGE && goalIn && !(c.fc && c.fc.reached)) { // or where it would overlap the goal's label
@@ -1138,9 +1174,11 @@
     if (screen === 'prompt') setTimeout(function () { var i = document.getElementById(units() === 'st' ? 'tw-st' : 'tw'); if (i) i.focus(); }, 60);
   }
   function go(s) { screen = s; render(); window.scrollTo(0, 0); }
+  var LIGHTQ = window.matchMedia('(prefers-color-scheme: light)');
+  if (LIGHTQ.addEventListener) LIGHTQ.addEventListener('change', function () { if (S.theme !== 'dark' && S.theme !== 'light') { applyTheme(); render(); } });
   function applyTheme() {
     var r = document.documentElement;
-    if (S.theme === 'dark' || S.theme === 'light') r.setAttribute('data-theme', S.theme); else r.removeAttribute('data-theme');
+    r.setAttribute('data-theme', S.theme === 'dark' || S.theme === 'light' ? S.theme : (LIGHTQ.matches ? 'light' : 'dark'));
     var bg = getComputedStyle(r).getPropertyValue('--bg').trim();
     var m = document.querySelector('meta[name="theme-color"]'); if (m && bg) m.setAttribute('content', bg);
   }
@@ -1159,14 +1197,14 @@
     setGoal: function (el) { captureSetup(); form.goal = el.dataset.v; form.pace = clampPace(form.goal, form.pace); render(); },
     start: function () {
       captureSetup();
-      if (!validKg(form.kg)) { toast('Enter your weight today'); return; }
-      if (form.target != null && !validKg(form.target)) { toast('That goal weight doesn’t look right'); return; }
+      if (!validKg(form.kg)) { toast('Enter your weight today', 'err'); return; }
+      if (form.target != null && !validKg(form.target)) { toast('That goal weight doesn’t look right', 'err'); return; }
       S.profile = { name: form.name, units: form.units, goal: form.goal, target: form.goal === 'maintain' ? null : form.target, pace: form.pace };
       upsert(todayISO(), form.kg); form = null; save(); go('home');
     },
     saveToday: function () {
       var kg = readW('tw');
-      if (!validKg(kg)) { toast('Enter your weight'); return; }
+      if (!validKg(kg)) { toast('Enter your weight', 'err'); return; }
       upsert(todayISO(), kg); save(); go('home');
     },
     skip: function () { S.skipped = todayISO(); save(); go('home'); },
@@ -1182,8 +1220,8 @@
     goal: function (el) { S.profile.goal = el.dataset.v; if (el.dataset.v === 'maintain') S.profile.target = null; else S.profile.pace = clampPace(el.dataset.v, S.profile.pace); save(); render(); },
     saveGoal: function () {
       var kg = readW('s-goal');
-      if (kg != null && !validKg(kg)) { toast('That goal weight doesn’t look right'); return; }
-      S.profile.target = kg; save(); render(); toast(kg == null ? 'Goal weight cleared' : 'Goal saved');
+      if (kg != null && !validKg(kg)) { toast('That goal weight doesn’t look right', 'err'); return; }
+      S.profile.target = kg; save(); render(); toast(kg == null ? 'Goal weight cleared' : 'Goal saved', 'ok');
     },
     foodFun: function (el) { S.foodFun = el.dataset.v === '1'; save(); render(); },
     drinkFun: function (el) { S.drinkFun = el.dataset.v === '1'; save(); render(); },
@@ -1192,9 +1230,9 @@
     theme: function (el) { S.theme = el.dataset.v; save(); applyTheme(); render(); },
     addPast: function () {
       var d = document.getElementById('s-date').value, kg = readW('s-past');
-      if (!d || d > todayISO()) { toast('Pick a date'); return; }
-      if (!validKg(kg)) { toast('Enter a weight'); return; }
-      upsert(d, kg); save(); render(); toast('Saved ' + fmtW(kg) + ' for ' + fmtDay(d));
+      if (!d || d > todayISO()) { toast('Pick a date', 'err'); return; }
+      if (!validKg(kg)) { toast('Enter a weight', 'err'); return; }
+      upsert(d, kg); save(); render(); toast('Saved ' + fmtW(kg) + ' for ' + fmtDay(d), 'ok');
     },
     delW: function (el) {
       if (!confirm('Delete the weigh-in for ' + fmtDay(el.dataset.d) + '?')) return;
@@ -1237,7 +1275,7 @@
   });
   app.addEventListener('change', function (e) {
     var el = e.target, k = el.dataset.change; if (!k) return;
-    if (k === 'name') { S.profile.name = el.value.trim().slice(0, 30); save(); toast('Saved'); }
+    if (k === 'name') { S.profile.name = el.value.trim().slice(0, 30); save(); toast('Saved', 'ok'); }
     else if (k === 'unitPick') {
       // switching units keeps what you've typed: it's read in the old units, stored in kg, and redrawn in the new ones
       if (el.dataset.scope === 'setup') { captureSetup(); form.units = el.value; }
@@ -1251,8 +1289,8 @@
           var s = JSON.parse(fr.result);
           if (!s || !Array.isArray(s.weights) || !s.profile) throw new Error('bad');
           if (S.profile && !confirm('Replace everything on this phone with this backup (' + s.weights.length + ' weigh-ins)?')) return;
-          localStorage.setItem(KEY, JSON.stringify(s)); S = load(); form = null; applyTheme(); go(chooseScreen()); toast('Backup restored');
-        } catch (err) { toast('That file isn’t a Terrapin backup'); }
+          localStorage.setItem(KEY, JSON.stringify(s)); S = load(); form = null; applyTheme(); go(chooseScreen()); toast('Backup restored', 'ok');
+        } catch (err) { toast('That file isn’t a Terrapin backup', 'err'); }
       };
       fr.readAsText(el.files[0]);
     }
@@ -1313,7 +1351,7 @@
     x.fillStyle = v('--muted'); x.font = '500 28px ' + F;
     x.fillText('Dots: daily weigh-ins. Purple line: the trend.', P, H - 40);
     cv.toBlob(function (blob) {
-      if (!blob) { toast('Couldn’t make the image'); return; }
+      if (!blob) { toast('Couldn’t make the image', 'err'); return; }
       var file = new File([blob], 'terrapin-trend.png', { type: 'image/png' });
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
         navigator.share({ files: [file], title: 'My Terrapin trend' }).catch(function () {});

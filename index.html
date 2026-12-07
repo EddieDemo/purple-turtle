@@ -20,7 +20,7 @@
 <script>
   try {
     var s = JSON.parse(localStorage.getItem('purpleturtle.v1') || '{}');
-    if (s.theme === 'dark' || s.theme === 'light') document.documentElement.setAttribute('data-theme', s.theme);
+    document.documentElement.setAttribute('data-theme', s.theme === 'dark' || s.theme === 'light' ? s.theme : (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'));
   } catch (e) {}
 </script>
 </head>
