@@ -471,25 +471,8 @@ svg { display: block; }
 .today-block .today .linkbtn { margin-block: calc((var(--fs-body) * var(--cap) - var(--h-s)) / 2); }
 .today-block .today-sub { margin-top: var(--gap-text); }
 
-/* Weight | Gym: a floating glass bar, only when the Gym Tracker is on */
-.app.withbar { padding-bottom: calc(var(--s5) + 64px + var(--s4) + env(safe-area-inset-bottom)); } /* room so nothing ends up stuck behind the bar */
-.tabbar {
-  position: fixed; left: 50%; transform: translateX(-50%); z-index: 20;
-  bottom: calc(var(--s3) + env(safe-area-inset-bottom));
-  display: flex; gap: var(--s1); padding: var(--s1); border-radius: 32px;
-  background: color-mix(in oklab, var(--raised) 82%, transparent);
-  -webkit-backdrop-filter: blur(24px) saturate(1.5); backdrop-filter: blur(24px) saturate(1.5);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25), inset 0 0 0 1px color-mix(in oklab, var(--text) 9%, transparent);
-}
-.tabbar button {
-  width: 104px; height: 56px; border: none; border-radius: 28px; background: transparent; color: var(--muted);
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
-  font-size: 11px; line-height: 14px; font-weight: 600;
-}
-.tabbar button.on { background: var(--tint); color: var(--tint-text); }
-.tabbar button:active { transform: scale(0.97); }
-.tabbar svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-body.hasbar .toast { bottom: calc(var(--s3) + 64px + var(--s3) + env(safe-area-inset-bottom)); } /* messages sit above the bar */
+/* With the Gym Tracker on: Weight/Gym switch beside settings */
+.head-btns { display: flex; gap: var(--s2); }
 
 /* Gym, for now */
 .soon { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: var(--gap-text); padding: var(--s7) var(--s4); }

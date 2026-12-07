@@ -374,9 +374,13 @@
   // chart card about one screen tall, then the two insight tiles side by side.
   var WIDE = window.matchMedia ? window.matchMedia('(orientation: landscape) and (min-width: 640px)') : { matches: false };
   // The app icon (same size as the settings button) and the wordmark; today's date lives in the Today row
+  // With the Gym Tracker on, a second button beside settings switches between Weight and Gym: it shows where it takes you
   function homeHeader() {
+    var sw = '';
+    if (S.gym) sw = S.ui.section === 'gym' ? '<button type="button" class="iconbtn" data-act="section" data-v="weight" aria-label="Weight">' + I.scale + '</button>'
+      : '<button type="button" class="iconbtn" data-act="section" data-v="gym" aria-label="Gym">' + I.dumbbell + '</button>';
     return '<header class="head"><h1 class="brand appmark"><img src="icon-192.png" alt="" class="appicon" width="44" height="44">Terrapin</h1>' +
-      '<button type="button" class="iconbtn" data-act="settings" aria-label="Settings">' + I.gear + '</button></header>';
+      '<div class="head-btns">' + sw + '<button type="button" class="iconbtn" data-act="settings" aria-label="Settings">' + I.gear + '</button></div></header>';
   }
   function viewHome() {
     var m = model(), p = S.profile;
@@ -1305,8 +1309,8 @@
     h += '<section class="card"><h2 class="section-title">You</h2>' +
       '<div class="field"><label class="lbl" for="s-name">First name</label><input id="s-name" class="text" type="text" maxlength="30" value="' + esc(p.name) + '" data-change="name"></div>' +
       '<div class="field"><span class="lbl">Units</span>' + seg('units', [['kg', 'kg'], ['st', 'st &amp; lb'], ['lb', 'lb']], p.units, true) + '</div></section>';
-    h += '<section class="card"><h2 class="section-title">Gym Tracker</h2><div class="group"><div class="lrow"><span class="lbl">Gym tab</span>' + seg('gym', [['0', 'Off'], ['1', 'On']], S.gym ? '1' : '0') + '</div>' +
-      '<p class="hint">Adds a Gym tab next to your weight for logging workouts. Turning it off hides the tab but keeps anything you’ve logged.</p></div></section>';
+    h += '<section class="card"><h2 class="section-title">Gym</h2><div class="group"><div class="lrow"><span class="lbl">Include Gym Tracker</span>' + seg('gym', [['0', 'Off'], ['1', 'On']], S.gym ? '1' : '0') + '</div>' +
+      '<p class="hint">Adds a Gym button next to settings for logging workouts. Turning it off hides it but keeps anything you’ve logged.</p></div></section>';
     h += '<section class="card"><h2 class="section-title">Goal</h2>' + seg('goal', [['lose', 'Lose'], ['maintain', 'Maintain'], ['gain', 'Gain'], ['track', 'Track']], p.goal, true);
     if (p.goal === 'maintain') h += maintainFields('s-goal', 'settings', p.target, p.tol || 1, 'tol', true);
     else if (p.goal === 'track') h += '<p class="hint">Just your trend and weigh-ins: no targets, no pace colours.</p>';
@@ -1362,20 +1366,11 @@
     else if (screen === 'prompt') app.innerHTML = viewPrompt();
     else if (screen === 'settings') app.innerHTML = viewSettings();
     app.className = 'app ' + (screen === 'home' ? 'home' : screen === 'prompt' ? 'promptscr' : screen === 'setup' ? 'setupscr' : 'settingsscr');
-    var bar = screen === 'home' && S.gym, gymOn = bar && S.ui.section === 'gym';
+    var gymOn = screen === 'home' && S.gym && S.ui.section === 'gym';
     if (screen === 'home') { app.innerHTML = gymOn ? viewGym() : viewHome(); if (!gymOn) drawChart(); }
-    if (bar) { app.innerHTML += tabBar(); app.className += ' withbar'; }
-    document.body.classList.toggle('hasbar', bar);
     if (screen === 'prompt') setTimeout(function () { var i = document.getElementById(units() === 'st' ? 'tw-st' : 'tw'); if (i) i.focus(); }, 60);
   }
   function go(s) { screen = s; render(); window.scrollTo(0, 0); }
-  // Weight | Gym: a floating bar at the bottom, only when the Gym Tracker is on
-  function tabBar() {
-    var cur = S.ui.section === 'gym' ? 'gym' : 'weight';
-    return '<nav class="tabbar" aria-label="Sections">' + [['weight', 'Weight', I.scale], ['gym', 'Gym', I.dumbbell]].map(function (t) {
-      return '<button type="button" data-act="section" data-v="' + t[0] + '"' + (t[0] === cur ? ' class="on" aria-current="page"' : '') + '>' + t[2] + '<span>' + t[1] + '</span></button>';
-    }).join('') + '</nav>';
-  }
   function viewGym() {
     return homeHeader() + '<section class="soon"><span class="soon-icon">' + I.dumbbell + '</span><h2 class="t-title">Coming soon</h2>' +
       '<p class="hint lead">Workout logging is on its way. Your sessions, lifts and milestones will live here.</p></section>';
@@ -1403,7 +1398,7 @@
     setGoal: function (el) { captureSetup(); form.goal = el.dataset.v; if (form.goal === 'lose' || form.goal === 'gain') form.pace = clampPace(form.goal, form.pace); render(); },
     setTol: function (el) { captureSetup(); form.tol = +el.dataset.v; render(); },
     setGym: function () { captureSetup(); form.gym = !form.gym; render(); var b = document.querySelector('.optin'); if (b) b.focus({ preventScroll: true }); },
-    section: function (el) { if (S.ui.section === el.dataset.v) { window.scrollTo({ top: 0, behavior: 'smooth' }); return; } S.ui.section = el.dataset.v; save(); render(); window.scrollTo(0, 0); },
+    section: function (el) { S.ui.section = el.dataset.v; save(); render(); window.scrollTo(0, 0); var b = document.querySelector('.head-btns [data-act=section]'); if (b) b.focus({ preventScroll: true }); },
     gym: function (el) { S.gym = el.dataset.v === '1'; if (!S.gym) S.ui.section = 'weight'; save(); render(); },
     tol: function (el) { S.profile.tol = +el.dataset.v; save(); render(); },
     start: function () {
