@@ -470,3 +470,38 @@ svg { display: block; }
 .today-block .today { min-height: 0; }
 .today-block .today .linkbtn { margin-block: calc((var(--fs-body) * var(--cap) - var(--h-s)) / 2); }
 .today-block .today-sub { margin-top: var(--gap-text); }
+
+/* Weight | Gym: a floating glass bar, only when the Gym Tracker is on */
+.app.withbar { padding-bottom: calc(var(--s5) + 64px + var(--s4) + env(safe-area-inset-bottom)); } /* room so nothing ends up stuck behind the bar */
+.tabbar {
+  position: fixed; left: 50%; transform: translateX(-50%); z-index: 20;
+  bottom: calc(var(--s3) + env(safe-area-inset-bottom));
+  display: flex; gap: var(--s1); padding: var(--s1); border-radius: 32px;
+  background: color-mix(in oklab, var(--raised) 82%, transparent);
+  -webkit-backdrop-filter: blur(24px) saturate(1.5); backdrop-filter: blur(24px) saturate(1.5);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25), inset 0 0 0 1px color-mix(in oklab, var(--text) 9%, transparent);
+}
+.tabbar button {
+  width: 104px; height: 56px; border: none; border-radius: 28px; background: transparent; color: var(--muted);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  font-size: 11px; line-height: 14px; font-weight: 600;
+}
+.tabbar button.on { background: var(--tint); color: var(--tint-text); }
+.tabbar button:active { transform: scale(0.97); }
+.tabbar svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+body.hasbar .toast { bottom: calc(var(--s3) + 64px + var(--s3) + env(safe-area-inset-bottom)); } /* messages sit above the bar */
+
+/* Gym, for now */
+.soon { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: var(--gap-text); padding: var(--s7) var(--s4); }
+.soon .t-title { margin: 0; }
+.soon .lead { max-width: 18rem; }
+.soon-icon { width: 64px; height: 64px; border-radius: var(--r-xl); background: var(--tint); color: var(--tint-text); display: flex; align-items: center; justify-content: center; margin-bottom: var(--s2); }
+.soon-icon svg { width: 32px; height: 32px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Setup: include the Gym Tracker */
+.optin { display: flex; gap: var(--s3); align-items: flex-start; text-align: left; width: 100%; border: none; background: var(--surface); color: var(--text); border-radius: var(--r-l); padding: var(--s4); }
+.optin .box { width: 24px; height: 24px; flex-shrink: 0; border-radius: 7px; border: 2px solid var(--border); display: flex; align-items: center; justify-content: center; }
+.optin[aria-checked="true"] .box { background: var(--accent); border-color: var(--accent); color: var(--btn-on); }
+.optin .box svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.optin-text { display: flex; flex-direction: column; gap: var(--s1); }
+.optin-title { font-weight: 600; line-height: 24px; }

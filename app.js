@@ -4,7 +4,7 @@
   'use strict';
 
   var KEY = 'purpleturtle.v1'; // kept from the app's old name so existing weigh-ins carry over
-  var VERSION = '2.12';
+  var VERSION = '2.13';
   var LB = 0.45359237;          // kg per lb
   var KCAL_PER_KG = 7700;       // approx. energy in 1 kg of body-weight change
   var ALPHA = 0.1;
@@ -14,7 +14,7 @@
   // State
   // ======================================================================
   function defaults() {
-    return { v: 1, profile: null, theme: 'auto', tone: 'calm', weights: [], skipped: '', ui: { range: '1m' } };
+    return { v: 1, profile: null, theme: 'auto', tone: 'calm', weights: [], skipped: '', ui: { range: '1m', section: 'weight' } };
   }
   var S = load();
   function load() {
@@ -194,6 +194,8 @@
     back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>',
     fwd: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>',
     check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>',
+    scale: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="M8.5 8.5a5 5 0 0 1 7 0"/><path d="M12 9.5l1.2-1.6"/></svg>',
+    dumbbell: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 7v10M17.5 7v10M3.5 9.5v5M20.5 9.5v5M6.5 12h11"/></svg>',
     x: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
     info: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5"/><circle cx="12" cy="7.6" r="0.6"/></svg>'
   };
@@ -265,7 +267,7 @@
   var screen = 'home', promptMode = 'daily', form = null;
 
   // ---------------- Setup ----------------
-  function setupForm() { return { name: '', units: 'kg', kg: null, goal: 'lose', target: null, pace: 0.5 }; }
+  function setupForm() { return { name: '', units: 'kg', kg: null, goal: 'lose', target: null, pace: 0.5, gym: false }; }
   // Maintaining: an optional weight to stay around, give or take a tolerance (the band on your chart)
   function maintainFields(id, pick, target, tol, tolAct, withSave) {
     var input = wInput(id, target, { units: form ? form.units : undefined, size: 'small', label: 'Weight to stay around', pick: pick });
@@ -290,6 +292,9 @@
       paceCtx['su-pace'] = { goal: f.goal, pace: f.pace, kg: f.kg, target: f.target, u: f.units };
       h += '<div class="field"><span class="lbl">Pace</span>' + paceControl('su-pace', paceCtx['su-pace']) + '</div>';
     }
+    // The gym part is optional, and off unless asked for
+    h += '<button type="button" class="optin" data-act="setGym" role="checkbox" aria-checked="' + (f.gym ? 'true' : 'false') + '"><span class="box" aria-hidden="true">' + (f.gym ? I.check : '') + '</span>' +
+      '<span class="optin-text"><span class="optin-title">Include Gym Tracker</span><span class="hint">Log your workouts alongside your weight. Can be changed in settings at any time.</span></span></button>';
     h += '</div><div class="spacer"></div><div class="actions"><button type="button" class="btn" data-act="start">Start</button>' +
       '<p class="hint center">Already use Terrapin? <label class="restore">Restore a backup<input type="file" accept="application/json,.json" data-change="import" class="hidden"></label></p></div>';
     return h;
@@ -368,11 +373,14 @@
   // Portrait: one column. Landscape (WIDE): Today and Your trend side by side, a full-width
   // chart card about one screen tall, then the two insight tiles side by side.
   var WIDE = window.matchMedia ? window.matchMedia('(orientation: landscape) and (min-width: 640px)') : { matches: false };
+  // The app icon (same size as the settings button) and the wordmark; today's date lives in the Today row
+  function homeHeader() {
+    return '<header class="head"><h1 class="brand appmark"><img src="icon-192.png" alt="" class="appicon" width="44" height="44">Terrapin</h1>' +
+      '<button type="button" class="iconbtn" data-act="settings" aria-label="Settings">' + I.gear + '</button></header>';
+  }
   function viewHome() {
     var m = model(), p = S.profile;
-    // The app icon (same size as the settings button) and the wordmark; today's date lives in the Today row
-    var h = '<header class="head"><h1 class="brand appmark"><img src="icon-192.png" alt="" class="appicon" width="44" height="44">Terrapin</h1>' +
-      '<button type="button" class="iconbtn" data-act="settings" aria-label="Settings">' + I.gear + '</button></header>';
+    var h = homeHeader();
 
     var bn = m ? bounce(m) : null;
     var said = m ? turtleSays(m) : null;
@@ -1297,6 +1305,8 @@
     h += '<section class="card"><h2 class="section-title">You</h2>' +
       '<div class="field"><label class="lbl" for="s-name">First name</label><input id="s-name" class="text" type="text" maxlength="30" value="' + esc(p.name) + '" data-change="name"></div>' +
       '<div class="field"><span class="lbl">Units</span>' + seg('units', [['kg', 'kg'], ['st', 'st &amp; lb'], ['lb', 'lb']], p.units, true) + '</div></section>';
+    h += '<section class="card"><h2 class="section-title">Gym Tracker</h2><div class="group"><div class="lrow"><span class="lbl">Gym tab</span>' + seg('gym', [['0', 'Off'], ['1', 'On']], S.gym ? '1' : '0') + '</div>' +
+      '<p class="hint">Adds a Gym tab next to your weight for logging workouts. Turning it off hides the tab but keeps anything you’ve logged.</p></div></section>';
     h += '<section class="card"><h2 class="section-title">Goal</h2>' + seg('goal', [['lose', 'Lose'], ['maintain', 'Maintain'], ['gain', 'Gain'], ['track', 'Track']], p.goal, true);
     if (p.goal === 'maintain') h += maintainFields('s-goal', 'settings', p.target, p.tol || 1, 'tol', true);
     else if (p.goal === 'track') h += '<p class="hint">Just your trend and weigh-ins: no targets, no pace colours.</p>';
@@ -1352,10 +1362,24 @@
     else if (screen === 'prompt') app.innerHTML = viewPrompt();
     else if (screen === 'settings') app.innerHTML = viewSettings();
     app.className = 'app ' + (screen === 'home' ? 'home' : screen === 'prompt' ? 'promptscr' : screen === 'setup' ? 'setupscr' : 'settingsscr');
-    if (screen === 'home') { app.innerHTML = viewHome(); drawChart(); }
+    var bar = screen === 'home' && S.gym, gymOn = bar && S.ui.section === 'gym';
+    if (screen === 'home') { app.innerHTML = gymOn ? viewGym() : viewHome(); if (!gymOn) drawChart(); }
+    if (bar) { app.innerHTML += tabBar(); app.className += ' withbar'; }
+    document.body.classList.toggle('hasbar', bar);
     if (screen === 'prompt') setTimeout(function () { var i = document.getElementById(units() === 'st' ? 'tw-st' : 'tw'); if (i) i.focus(); }, 60);
   }
   function go(s) { screen = s; render(); window.scrollTo(0, 0); }
+  // Weight | Gym: a floating bar at the bottom, only when the Gym Tracker is on
+  function tabBar() {
+    var cur = S.ui.section === 'gym' ? 'gym' : 'weight';
+    return '<nav class="tabbar" aria-label="Sections">' + [['weight', 'Weight', I.scale], ['gym', 'Gym', I.dumbbell]].map(function (t) {
+      return '<button type="button" data-act="section" data-v="' + t[0] + '"' + (t[0] === cur ? ' class="on" aria-current="page"' : '') + '>' + t[2] + '<span>' + t[1] + '</span></button>';
+    }).join('') + '</nav>';
+  }
+  function viewGym() {
+    return homeHeader() + '<section class="soon"><span class="soon-icon">' + I.dumbbell + '</span><h2 class="t-title">Coming soon</h2>' +
+      '<p class="hint lead">Workout logging is on its way. Your sessions, lifts and milestones will live here.</p></section>';
+  }
   var LIGHTQ = window.matchMedia('(prefers-color-scheme: light)');
   if (LIGHTQ.addEventListener) LIGHTQ.addEventListener('change', function () { if (S.theme !== 'dark' && S.theme !== 'light') { applyTheme(); render(); } });
   function applyTheme() {
@@ -1378,12 +1402,16 @@
     setUnits: function (el) { captureSetup(); form.units = el.dataset.v; render(); },
     setGoal: function (el) { captureSetup(); form.goal = el.dataset.v; if (form.goal === 'lose' || form.goal === 'gain') form.pace = clampPace(form.goal, form.pace); render(); },
     setTol: function (el) { captureSetup(); form.tol = +el.dataset.v; render(); },
+    setGym: function () { captureSetup(); form.gym = !form.gym; render(); var b = document.querySelector('.optin'); if (b) b.focus({ preventScroll: true }); },
+    section: function (el) { if (S.ui.section === el.dataset.v) { window.scrollTo({ top: 0, behavior: 'smooth' }); return; } S.ui.section = el.dataset.v; save(); render(); window.scrollTo(0, 0); },
+    gym: function (el) { S.gym = el.dataset.v === '1'; if (!S.gym) S.ui.section = 'weight'; save(); render(); },
     tol: function (el) { S.profile.tol = +el.dataset.v; save(); render(); },
     start: function () {
       captureSetup();
       if (!validKg(form.kg)) { toast('Enter your weight today', 'err'); return; }
       if (form.target != null && !validKg(form.target)) { toast('That goal weight doesn’t look right', 'err'); return; }
       S.profile = { name: form.name, units: form.units, goal: form.goal, target: form.goal === 'track' ? null : form.target, pace: form.pace, tol: form.tol || 1 };
+      S.gym = !!form.gym; S.ui.section = 'weight';
       upsert(todayISO(), form.kg); form = null; save(); go('home');
     },
     saveToday: function () {
