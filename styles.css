@@ -459,3 +459,13 @@ svg { display: block; }
   .below { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .below .pair, .below .grid2 { display: contents; }
 }
+
+/* Header: the app icon, matched to the settings button, beside the wordmark */
+.brand.appmark { align-items: center; gap: var(--s3); }
+.appicon { width: var(--h-s); height: var(--h-s); border-radius: var(--r-m); display: block; flex-shrink: 0; }
+/* Today row: "Today" over the date and weight */
+.today .t.two { display: flex; flex-direction: column; gap: var(--s2); }
+.today .t.two > * { text-box: trim-both cap alphabetic; }
+.today-block .today { min-height: 0; }
+.today-block .today .linkbtn { margin-block: calc((var(--fs-body) * var(--cap) - var(--h-s)) / 2); }
+.today-block .today-sub { margin-top: var(--gap-text); }

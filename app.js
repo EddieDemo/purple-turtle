@@ -370,15 +370,16 @@
   var WIDE = window.matchMedia ? window.matchMedia('(orientation: landscape) and (min-width: 640px)') : { matches: false };
   function viewHome() {
     var m = model(), p = S.profile;
-    var h = '<header class="head"><div class="head-titles"><span class="eyebrow">' + fmtDay(todayISO(), true) + '</span>' +
-      '<h1 class="brand lockup">' + lockup() + '</h1></div>' +
+    // The app icon (same size as the settings button) and the wordmark; today's date lives in the Today row
+    var h = '<header class="head"><h1 class="brand appmark"><img src="icon-192.png" alt="" class="appicon" width="44" height="44">Terrapin</h1>' +
       '<button type="button" class="iconbtn" data-act="settings" aria-label="Settings">' + I.gear + '</button></header>';
 
     var bn = m ? bounce(m) : null;
     var said = m ? turtleSays(m) : null;
     // Today: a slim row, then the chart is the main show
-    if (m && m.todayEntry) h += '<div class="today-block"><div class="today"><span class="tick">' + I.check + '</span><span class="t">Today <b class="num">' + fmtW(m.todayEntry.kg) + '</b></span><button type="button" class="linkbtn" data-act="editToday">Edit</button></div><p class="today-sub">' + todayLine(m, bn) + '</p></div>';
-    else h += '<div class="today"><span class="ring" aria-hidden="true"></span><span class="t soft">No weigh-in today</span><button type="button" class="tintbtn" data-act="editToday">Add weight</button></div>';
+    var dl = fmtDay(todayISO(), true);
+    if (m && m.todayEntry) h += '<div class="today-block"><div class="today"><span class="tick">' + I.check + '</span><span class="t two"><span class="eyebrow">Today</span><span>' + dl + ' <b class="num">' + fmtW(m.todayEntry.kg) + '</b></span></span><button type="button" class="linkbtn" data-act="editToday">Edit</button></div><p class="today-sub">' + todayLine(m, bn) + '</p></div>';
+    else h += '<div class="today"><span class="ring" aria-hidden="true"></span><span class="t two"><span class="eyebrow">Today</span><span class="soft">' + dl + '</span></span><button type="button" class="tintbtn" data-act="editToday">Add weight</button></div>';
 
     if (!m) return h + '<section class="card"><p class="empty">Add your first weigh-in to start your trend.</p></section>';
 
@@ -1049,6 +1050,10 @@
     }
     function X(n) { return PL + (n - c.xMin) / (c.xMax - c.xMin) * (W - PL - PR); }
     function Y(v) { return PT + (hi - v) / (hi - lo) * (H - PT - PB); }
+    // Labels: on the Trend chart each one is queued with a few candidate spots (best first) and placed at the end,
+    // in the first spot that's clear of the lines, the dots and the labels already placed.
+    var LQ = [], ACS = 'font-weight:600;fill:var(--accent);stroke:var(--surface);stroke-width:4px;stroke-linejoin:round;paint-order:stroke';
+    function label(o) { if (EDGE) LQ.push(o); else { var k = o.c[0]; s += '<text' + (o.id ? ' id="' + o.id + '"' : '') + ' x="' + k[0].toFixed(1) + '" y="' + k[1].toFixed(1) + '"' + (k[2] === 'end' ? ' text-anchor="end"' : '') + ' style="' + o.st + '">' + o.t + '</text>'; } }
     var s = '<svg id="chart" class="chart" style="font-size:' + FS + 'px" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Chart of daily weigh-ins, your trend' + (c.goal != null ? ' and your goal' : '') + '. Your trend is ' + fmtW(m.now) + '. Touch and drag to read any day.">';
     s += '<defs><clipPath id="plot"><rect x="' + PL + '" y="0" width="' + (W - PL) + '" height="' + (H - PB + 2) + '"/></clipPath>' +
       '<linearGradient id="trendfill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--accent);stop-opacity:.22"/><stop offset="1" style="stop-color:var(--accent);stop-opacity:0"/></linearGradient></defs>';
@@ -1089,8 +1094,11 @@
       var todayTop = goalEdge === 'bottom' || hitsToday;
       var goalAbove = goalIn && c.goal > m.now; // the line starts at the goal, so the label can't go above it
       if (goalAbove) todayTop = false;
-      var tLeft = EDGE && tx - 6 - 5 * FS * 0.56 >= EM && !(goalAbove && hitsToday);
-      s += '<text x="' + (tLeft ? tx - 6 : tx + 6).toFixed(1) + '" y="' + (todayTop ? PT + FS : H - PB - 5) + '"' + (tLeft ? ' text-anchor="end"' : '') + ' style="font-weight:600;fill:var(--muted)">Today</text>'; // keep clear of a goal marker at the bottom edge
+      var tFoot = H - PB - 5, tTop = Math.max(ty0, PT) + FS + 2, tst = 'font-weight:600;fill:var(--muted);stroke:var(--surface);stroke-width:4px;stroke-linejoin:round;paint-order:stroke';
+      var tc = [[tx - 6, tFoot, 'end'], [tx + 6, tFoot, 'start']], tct = [[tx - 6, tTop, 'end'], [tx + 6, tTop, 'start']];
+      var tmid = [0.75, 0.5, 0.25].map(function (f) { return ty0 + FS + (ty1 - ty0 - FS) * f; }), tcm = [];
+      tmid.forEach(function (y) { tcm.push([tx + 6, y, 'start'], [tx - 6, y, 'end']); }); // or part-way along its line
+      label({ t: 'Today', st: tst, pri: 5, c: EDGE ? (todayTop ? tct.concat(tc) : tc.concat(tct)).concat(tcm) : [todayTop ? [tx + 4, PT + FS, 'start'] : [tx + 4, H - PB - 5, 'start']] });
     }
     s += '<g clip-path="url(#plot)">';
     // goal line
@@ -1104,11 +1112,13 @@
         // Left end first (furthest from where you are now), right end if data sits under it there.
         var below = gy < FS + 6, ly0 = below ? gy + FS + 4 : gy - 5, glw2 = gtxt.length * FS * 0.56;
         var clear = function (x0) { return !c.pts.some(function (q) { var qx = X(q.n); if (qx < x0 - 6 || qx > x0 + glw2 + 6) return false; return [q.kg, q.t, S.fast ? q.f : q.t].some(function (v) { var qy = Y(dispNum(v)); return qy > ly0 - FS - 4 && qy < ly0 + 6; }); }); };
-        var leftX = PL + EM, rightX = W - PR - EM - glw2, dated = c.fc && c.fc.goalAt, atRight = !gl && !dated && !clear(leftX) && clear(rightX);
-        if (c.fc && !atRight && X(c.today) > leftX - 8 && X(c.today) < leftX + glw2 + 8) leftX = X(c.today) + 8; // Today sits early on a long Journey: keep the label clear of its line
+        var dated = c.fc && c.fc.goalAt, ly1 = below ? ly0 : gy + FS + 4, txg = c.fc ? X(c.today) : -1e9;
         // On All, when the goal is beyond the edge, its date sits at the right end of the goal line, pointing on
-        if (dated) s += '<text x="' + (W - PR - EM) + '" y="' + ly0.toFixed(1) + '" text-anchor="end" style="font-weight:600;fill:var(--accent);stroke:var(--surface);stroke-width:4px;stroke-linejoin:round;paint-order:stroke">≈ ' + fmtDate(isoOf(c.fc.goalAt)) + ' →</text>';
-        s += '<text x="' + (atRight ? W - PR - EM : leftX) + '" y="' + ly0.toFixed(1) + '" text-anchor="' + (atRight ? 'end' : 'start') + '" style="font-weight:600;fill:var(--accent);stroke:var(--surface);stroke-width:4px;stroke-linejoin:round;paint-order:stroke">' + gtxt + '</text>';
+        if (dated) label({ t: '≈ ' + fmtDate(isoOf(c.fc.goalAt)) + ' →', st: ACS, pri: 2, c: [[W - PR - EM, ly0, 'end']] });
+        // Left end first (furthest from where you are now), then the right end, then either side of Today, then the other side of the line
+        var gc = [[PL + EM, ly0, 'start'], [W - PR - EM, ly0, 'end'], [txg + 8, ly0, 'start'], [txg - 8, ly0, 'end'], [(PL + W - PR) / 2, ly0, 'middle']];
+        if (!below) gc = gc.concat(gc.map(function (k) { return [k[0], ly1, k[2]]; }));
+        label({ t: gtxt, st: ACS, pri: 3, c: gc });
       } else s += '<text x="' + (gl ? PL + 4 : W - PR) + '" y="' + (gy - 5).toFixed(1) + '" text-anchor="' + (gl ? 'start' : 'end') + '" style="font-weight:600;fill:var(--accent)">' + gtxt + '</text>';
     }
     // pace line
@@ -1145,16 +1155,17 @@
       s += '<path d="M' + X(c.fc.x0).toFixed(1) + ' ' + Y(dispNum(c.fc.y0)).toFixed(1) + 'L' + fx1.toFixed(1) + ' ' + fy1.toFixed(1) + '" stroke="var(--accent)" stroke-opacity="0.75" stroke-width="3" stroke-dasharray="0.5 6" stroke-linecap="round" fill="none"/>';
       if (c.fc.reached) {
         s += '<circle cx="' + fx1.toFixed(1) + '" cy="' + fy1.toFixed(1) + '" r="4.5" fill="var(--surface)" stroke="var(--accent)" stroke-width="2"/>';
-        s += '<text x="' + (fx1 - 8).toFixed(1) + '" y="' + (fy1 + (c.fc.y1 > m.now ? 18 : -10)).toFixed(1) + '" text-anchor="end" style="font-weight:600;fill:var(--accent);stroke:var(--surface);stroke-width:4px;stroke-linejoin:round;paint-order:stroke">≈ ' + fmtDate(isoOf(c.fc.x1)) + '</text>';
+        var fyA = fy1 + (c.fc.y1 > m.now ? 18 : -10), fyB = fy1 + (c.fc.y1 > m.now ? -10 : 18);
+        label({ t: '≈ ' + fmtDate(isoOf(c.fc.x1)), st: ACS, pri: 1, c: [[fx1 - 8, fyA, 'end'], [fx1 + 8, fyA, 'start'], [fx1 - 8, fyB, 'end'], [fx1 + 8, fyB, 'start']] });
       }
     }
     if (c.journey && EDGE && c.goal != null && Math.abs(c.goal - m.now) > 0.05) {
       var bx = X(c.today), ny = Y(dispNum(m.now)), gyB = Math.min(Math.max(Y(dispNum(c.goal)), 0.75), H - PB - 0.75), upB = gyB < ny, b1 = ny + (upB ? -12 : 12);
       if (Math.abs(gyB - b1) > FS + 12) {
-        var gtx = fmtDelta(c.goal - m.now) + ' to go', gw = gtx.length * FS * 0.56, gLeft = bx - 10 - gw >= EM;
+        var gtx = fmtDelta(c.goal - m.now) + ' to go', gmY = (b1 + gyB) / 2 + FS * 0.35, gq = Math.abs(gyB - b1) / 4;
         s += '<path d="M' + bx.toFixed(1) + ' ' + b1.toFixed(1) + 'V' + gyB.toFixed(1) + '" stroke="var(--accent)" stroke-opacity="0.6" stroke-width="2" fill="none"/>';
         s += '<path d="M' + (bx - 4).toFixed(1) + ' ' + b1.toFixed(1) + 'H' + (bx + 4).toFixed(1) + '" stroke="var(--accent)" stroke-opacity="0.6" stroke-width="2" fill="none"/>';
-        s += '<text x="' + (gLeft ? bx - 10 : bx + 10).toFixed(1) + '" y="' + ((b1 + gyB) / 2 + FS * 0.35).toFixed(1) + '"' + (gLeft ? ' text-anchor="end"' : '') + ' style="font-weight:600;fill:var(--accent);stroke:var(--surface);stroke-width:4px;stroke-linejoin:round;paint-order:stroke">' + gtx + '</text>';
+        label({ t: gtx, st: ACS, pri: 4, c: [[bx - 10, gmY, 'end'], [bx + 10, gmY, 'start'], [bx - 10, gmY - gq, 'end'], [bx - 10, gmY + gq, 'end'], [bx + 10, gmY - gq, 'start'], [bx + 10, gmY + gq, 'start']] });
       }
     }
     if (S.fast) {
@@ -1167,7 +1178,41 @@
     s += '<circle class="glow" cx="' + lx.toFixed(1) + '" cy="' + ly.toFixed(1) + '" r="11" fill="var(--accent)" fill-opacity=".18"/>';
     s += '<circle cx="' + lx.toFixed(1) + '" cy="' + ly.toFixed(1) + '" r="5" fill="var(--accent)" stroke="var(--surface)" stroke-width="2.5"/>';
     s += '</g>';
-    s += '<text id="endlabel" x="' + Math.max(lx - 9, EM + fmtW(lp.t).length * FS * 0.56).toFixed(1) + '" y="' + (ly < PT + 18 ? ly + 22 : ly - 11).toFixed(1) + '" text-anchor="end" style="font-weight:600;fill:var(--accent);stroke:var(--surface);stroke-width:4px;stroke-linejoin:round;paint-order:stroke">' + fmtW(lp.t) + '</text>';
+    var eA = ly < PT + 18 ? ly + 22 : ly - 11, eB = ly < PT + 18 ? ly - 11 : ly + 22;
+    label({ id: 'endlabel', t: fmtW(lp.t), st: ACS, pri: 0, c: [[lx - 9, eA, 'end'], [lx - 9, eB, 'end'], [lx + 9, eA, 'start'], [lx + 9, eB, 'start']] });
+    if (EDGE) s += placeLabels();
+    function placeLabels() {
+      // What labels must stay off: the lines (sampled every few pixels), the dots, and each other
+      var P = [], placed = [], out = '';
+      function seg(x0, y0, x1, y1, wt) { var n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 3)); for (var i = 0; i <= n; i++) P.push([x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n, wt]); }
+      function line(key, wt) { for (var i = 1; i < c.pts.length; i++) seg(X(c.pts[i - 1].n), Y(dispNum(c.pts[i - 1][key])), X(c.pts[i].n), Y(dispNum(c.pts[i][key])), wt); }
+      line('t', 10); if (S.fast) line('f', 8);
+      c.pts.forEach(function (q) { P.push([X(q.n), Y(dispNum(q.kg)), 3]); });
+      if (c.pace.length) seg(X(c.pace[0][0]), Y(dispNum(c.pace[0][1])), X(c.pace[1][0]), Y(dispNum(c.pace[1][1])), 6);
+      if (c.fc) { seg(X(c.fc.x0), Y(dispNum(c.fc.y0)), X(c.fc.x1), Y(dispNum(c.fc.y1)), 8); seg(tx, ty0, tx, ty1, 8); P.push([X(c.fc.x1), Y(dispNum(c.fc.y1)), 40]); }
+      [[0, 0], [8, 0], [-8, 0], [0, 8], [0, -8]].forEach(function (d) { P.push([lx + d[0], ly + d[1], 40]); }); // your trend's dot
+      if (goalEdge) placed.push([PL + EM, goalEdge === 'top' ? 4 : H - PB - FS - 14, PL + EM + textW('Goal 00.0 kg · 0.0 kg to go ↑', FS, 600) + 20, goalEdge === 'top' ? FS + 14 : H - PB - 4]);
+      var gyL = goalIn ? Math.min(Math.max(Y(dispNum(c.goal)), 0.75), H - PB - 0.75) : null;
+      function cost(b) {
+        var k = 0;
+        if (b[0] < EM - 0.5 || b[2] > W - EM + 0.5 || b[1] < 0 || b[3] > H - PB + 2) k += 5000;
+        placed.forEach(function (q) { if (b[0] < q[2] && b[2] > q[0] && b[1] < q[3] && b[3] > q[1]) k += 2000; });
+        if (gyL != null && b[1] < gyL - 1 && b[3] > gyL + 1) k += 300; // never straddle the goal line
+        P.forEach(function (p) { if (p[0] > b[0] && p[0] < b[2] && p[1] > b[1] && p[1] < b[3]) k += p[2]; });
+        return k;
+      }
+      LQ.sort(function (a, b) { return a.pri - b.pri; }).forEach(function (o) {
+        var w = textW(o.t.replace(/&amp;/g, '&'), FS, 600), best = null, bk = 1e12;
+        o.c.forEach(function (k) {
+          var l = k[2] === 'end' ? k[0] - w : k[2] === 'middle' ? k[0] - w / 2 : k[0], b = [l - 3, k[1] - FS * 0.78 - 2, l + w + 3, k[1] + FS * 0.22 + 2], ck = cost(b);
+          if (ck < bk - 0.5) { bk = ck; best = [k, b]; }
+        });
+        placed.push(best[1]);
+        var k = best[0];
+        out += '<text' + (o.id ? ' id="' + o.id + '"' : '') + ' x="' + k[0].toFixed(1) + '" y="' + k[1].toFixed(1) + '"' + (k[2] !== 'start' ? ' text-anchor="' + k[2] + '"' : '') + ' style="' + o.st + '">' + o.t + '</text>';
+      });
+      return out;
+    }
     if (goalEdge) {
       // A faraway goal: a tag in the corner, clearly not a line on the chart ("Goal 80 kg · 2.7 kg to go ↑")
       var gtag = 'Goal ' + esc(fmtW(c.goal).replace('.0 ', ' ').replace(/\.0$/, '')) + ' · ' + fmtDelta(c.goal - m.now) + ' to go ' + (goalEdge === 'top' ? '↑' : '↓');
