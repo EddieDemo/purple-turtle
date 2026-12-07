@@ -4,7 +4,7 @@
   'use strict';
 
   var KEY = 'purpleturtle.v1'; // kept from the app's old name so existing weigh-ins carry over
-  var VERSION = '2.9.2';
+  var VERSION = '2.10';
   var LB = 0.45359237;          // kg per lb
   var KCAL_PER_KG = 7700;       // approx. energy in 1 kg of body-weight change
   var ALPHA = 0.1;
@@ -1361,14 +1361,14 @@
   function shareImage() {
     var m = model(); if (!m || m.sr.length < 2) { toast('Add a few weigh-ins first'); return; }
     // make sure both fonts are ready before drawing them onto the canvas
-    if (document.fonts && document.fonts.load) Promise.all([document.fonts.load("700 150px 'Hubot Sans'"), document.fonts.load("500 38px 'Mona Sans'"), document.fonts.load("600 44px 'Mona Sans'")]).then(function () { drawShare(m); }, function () { drawShare(m); });
-    else drawShare(m);
+    var ready = [ICON_IMG.decode ? ICON_IMG.decode().catch(function () {}) : null];
+    if (document.fonts && document.fonts.load) ready.push(document.fonts.load("700 104px 'Hubot Sans'"), document.fonts.load("500 34px 'Mona Sans'"), document.fonts.load("600 30px 'Mona Sans'"), document.fonts.load("700 30px 'Mona Sans'"));
+    Promise.all(ready).then(function () { drawShare(m); }, function () { drawShare(m); });
   }
   // The share image is read by people who don't know the app, so it carries its own context:
   // whose trend and over what dates, the change as the headline, and a chart with its start, today, dates and goal labelled.
-  var SHARE_STYLE = 'a';
   function drawShare(m) {
-    var cv = shareCanvas(m, SHARE_STYLE);
+    var cv = shareCanvasD(m);
     cv.toBlob(function (blob) {
       if (!blob) { toast('Couldn’t make the image', 'err'); return; }
       var file = new File([blob], 'terrapin-trend.png', { type: 'image/png' });
@@ -1381,118 +1381,158 @@
       }
     }, 'image/png');
   }
-  function shareCanvas(m, style) {
+  // The app icon, loaded once so the share image can use it as its logo
+  var ICON_IMG = new Image(); ICON_IMG.src = 'icon-512.png';
+  // The share image: icon, wordmark and address; three stats (what's happened, where you are, when you'll get there);
+  // and a chart that always shows the goal, with the road ahead at your target pace and your current pace
+  function shareCanvasD(m, col3pick) {
     var cs = getComputedStyle(document.documentElement);
     function v(n) { return cs.getPropertyValue(n).trim(); }
     var W = 1080, H = 1350, P = 90, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
     var x = cv.getContext('2d'), F = "'Mona Sans', system-ui, sans-serif", FD = "'Hubot Sans', 'Mona Sans', system-ui, sans-serif";
-    x.fillStyle = v('--bg'); x.fillRect(0, 0, W, H);
-    // the mark, drawn on its own canvas so the eye and waves are real cut-outs
-    var FSZ = 48, mh = FSZ * 0.729 * 1.06, k = mh / T_VB[3], mw = T_VB[2] * k, base = P + 50;
-    var tc = document.createElement('canvas'); tc.width = Math.ceil(mw); tc.height = Math.ceil(mh);
-    var tx = tc.getContext('2d'); tx.scale(k, k); tx.translate(-T_VB[0], -T_VB[1]);
-    tx.fillStyle = v('--accent'); tx.fill(new Path2D(T_BODY));
-    tx.globalCompositeOperation = 'destination-out'; tx.fill(new Path2D(T_CUT));
-    tx.beginPath(); tx.arc(T_EYE[0], T_EYE[1], T_EYE[2], 0, Math.PI * 2); tx.fill();
-    x.drawImage(tc, P, base - mh + FSZ * 0.02);
-    x.textBaseline = 'alphabetic';
-    x.fillStyle = v('--text'); x.font = '700 ' + FSZ + 'px ' + FD; x.fillText('Terrapin', P + mw + FSZ * 0.33, base);
+    x.fillStyle = v('--bg'); x.fillRect(0, 0, W, H); x.textBaseline = 'alphabetic'; x.lineJoin = 'round'; x.lineCap = 'round';
+    // ---- header: the app icon, the wordmark, and where to find it ----
+    var IS = 104, iy = 84;
+    x.save(); roundRect(x, P, iy, IS, IS, IS * 0.2237); x.clip();
+    if (ICON_IMG.complete && ICON_IMG.naturalWidth) x.drawImage(ICON_IMG, P, iy, IS, IS); else { x.fillStyle = '#6F4ECF'; x.fillRect(P, iy, IS, IS); }
+    x.restore();
+    var addr = window.__addr || (location.host + location.pathname).replace(/index\.html$/, '').replace(/\/$/, '');
+    x.fillStyle = v('--text'); x.font = '700 54px ' + FD; x.fillText('Terrapin', P + IS + 28, iy + 50);
+    x.fillStyle = v('--muted'); x.font = '500 28px ' + F; x.fillText(addr, P + IS + 28, iy + 92);
 
-    // the story: the whole journey so far (up to six months)
+    // ---- the story: the whole journey so far (up to six months) ----
     var p = S.profile, dir = p.goal === 'lose' ? -1 : p.goal === 'gain' ? 1 : 0, sr = m.sr;
     var x0 = Math.max(m.first, m.today - 182), pts = sr.filter(function (q) { return q.n >= x0; });
-    var start = pts[0], now = m.now, ch = now - start.t, days = m.today - start.n, weeks = Math.round(days / 7);
-    var who = p.name ? p.name + '’s' : 'My', span = fmtDay(start.d) + ' – ' + fmtDate(todayISO());
-    var sign = Math.abs(ch) < 0.05 ? '' : ch > 0 ? '+' : '−';
-    var period = days < 14 ? days + ' days' : weeks + ' weeks';
-    var goal = dir && p.target != null ? p.target : null, band = mBand(p);
-    var wc = m.weekChange;
-    function big(txt, unit, y, size) {
-      x.fillStyle = v('--text'); x.font = '700 ' + size + 'px ' + FD; x.fillText(txt, P - 4, y);
-      var w = x.measureText(txt).width; x.fillStyle = v('--muted'); x.font = '500 ' + Math.round(size * 0.36) + 'px ' + F; x.fillText(unit, P + w + 12, y);
-    }
-    function label(txt, y, size, col, weight) { x.fillStyle = v(col || '--muted'); x.font = (weight || 500) + ' ' + (size || 36) + 'px ' + F; x.fillText(txt, P, y); }
-    var num = function (kg) { return fmtW(kg).replace(/ (kg|lb)$/, ''); }, uName = units() === 'kg' ? 'kg' : 'lb';
-    var chY, chH, after;
-    if (style === 'a') { // A · The change leads
-      label(who + ' weight trend · ' + span, 270, 36);
-      big(sign + fmtDelta(ch).replace(/ (kg|lb)$/, ''), uName + ' in ' + period, 420, 150);
-      label(fmtW(start.t) + ' → ' + fmtW(now) + (goal != null ? ' · goal ' + fmtW(goal).replace('.0 ', ' ').replace(/\.0$/, '') : band ? ' · range ' + fmtW(p.target).replace('.0 ', ' ').replace(/\.0$/, '') + ' ' + tolTxt(p.tol || 1) : ''), 486, 40, '--soft', 600);
-      chY = 560; chH = 470;
-    } else if (style === 'b') { // B · Today's trend leads, the change underneath
-      label(who + ' weight trend · ' + fmtDate(todayISO()), 270, 36);
-      big(num(now), uName, 420, 150);
-      label((sign ? sign + fmtDelta(ch) : 'No change') + ' since ' + fmtDay(start.d) + (goal != null ? ' · goal ' + fmtW(goal).replace('.0 ', ' ').replace(/\.0$/, '') : wc != null ? ' · ' + (Math.abs(wc) < 0.05 ? 'steady' : (wc > 0 ? '+' : '−') + fmtDelta(wc)) + ' this week' : ''), 486, 40, '--soft', 600);
-      chY = 560; chH = 470;
-    } else { // C · The journey: start, now and goal on one line
-      label(who + ' weight trend · ' + span, 270, 36);
-      if (goal != null) {
-        var done = Math.max(0, Math.min(1, (now - start.t) / (goal - start.t)));
-        big(Math.round(done * 100) + '%', 'of the way to ' + fmtW(goal).replace('.0 ', ' ').replace(/\.0$/, ''), 420, 150);
-        var by = 470, bx0 = P, bx1 = W - P;
-        x.fillStyle = v('--raised'); roundRect(x, bx0, by, bx1 - bx0, 18, 9); x.fill();
-        x.fillStyle = v('--accent'); roundRect(x, bx0, by, Math.max(18, (bx1 - bx0) * done), 18, 9); x.fill();
-        x.font = '600 30px ' + F; x.fillStyle = v('--muted'); x.textAlign = 'left'; x.fillText('Start ' + fmtW(start.t), bx0, by + 60);
-        x.textAlign = 'right'; x.fillText('Goal ' + fmtW(goal).replace('.0 ', ' ').replace(/\.0$/, ''), bx1, by + 60); x.textAlign = 'left';
-        chY = 600; chH = 430;
-      } else {
-        big(sign + fmtDelta(ch).replace(/ (kg|lb)$/, ''), uName + ' in ' + period, 420, 150);
-        label(fmtW(start.t) + ' → ' + fmtW(now), 486, 40, '--soft', 600);
-        chY = 560; chH = 470;
-      }
-    }
+    var start = pts[0], now = m.now, ch = now - start.t, days = m.today - start.n, weeks = Math.max(1, Math.round(days / 7));
+    var who = p.name ? p.name + '’s' : 'My', goal = dir && p.target != null ? p.target : null, band = mBand(p);
+    var plain = function (kg) { return fmtW(kg).replace('.0 ', ' ').replace(/\.0$/, ''); };
+    x.fillStyle = v('--muted'); x.font = '500 34px ' + F; x.fillText(who + ' weight trend · ' + fmtDay(start.d) + ' – ' + fmtDate(todayISO()), P, 296);
 
-    // ---- the chart: tight to the data, with its own labels so it means something on its own ----
-    var CX = P, CW = W - 2 * P, FS = 30, PB = 56, ys = [];
+    // ---- three stats: what's happened, where you are, when you'll get there ----
+    var sign = Math.abs(ch) < 0.05 ? '' : ch > 0 ? '+' : '−';
+    var cols = [[sign + fmtDelta(ch).replace(/ (kg|lb)$/, ''), (units() === 'kg' ? 'kg' : 'lb') + ' in ' + (days < 14 ? days + ' days' : weeks + ' weeks')]];
+    var r = m.ratePerDay, weighIns = pts.length;
+    if (goal != null) {
+      var done = Math.max(0, Math.min(1, (now - start.t) / (goal - start.t)));
+      cols.push([Math.round(done * 100) + '%', 'towards ' + plain(goal) + ' goal']);
+    } else if (band) {
+      var off = now > band[1] ? now - band[1] : now < band[0] ? now - band[0] : 0;
+      cols.push([off ? fmtDelta(off).replace(/ (kg|lb)$/, '') : 'Inside', off ? (units() === 'kg' ? 'kg ' : 'lb ') + (off > 0 ? 'above' : 'below') + ' range' : 'your ' + plain(p.target) + ' ' + tolTxt(p.tol || 1) + ' range']);
+    } else cols.push([r == null ? '–' : (r >= 0 ? '+' : '−') + fmtDelta(r * 7).replace(/ (kg|lb)$/, ''), (units() === 'kg' ? 'kg' : 'lb') + ' a week, lately']);
+    var c3 = col3pick || 'date';
+    if (c3 === 'date' && goal != null && m.today - m.first >= 14 && r != null && (goal - now) * r > 0 && (goal - now) / r <= 730) {
+      var gd = isoOf(m.today + Math.ceil((goal - now) / r)), dd = new Date(gd + 'T12:00:00Z');
+      cols.push([dd.getUTCDate() + ' ' + MONTHS[dd.getUTCMonth()], 'estimated goal date at this pace' + ((goal - now) / r > 300 ? ' (' + dd.getUTCFullYear() + ')' : '')]);
+    } else if (c3 === 'date' && goal != null && dir && m.today - m.first < 14 && (goal - start.t) * dir > 0) { // early days: when the target pace gets you there
+      var pd = new Date(isoOf(start.n + Math.ceil((goal - start.t) * dir / (p.pace / 7))) + 'T12:00:00Z');
+      cols.push([pd.getUTCDate() + ' ' + MONTHS[pd.getUTCMonth()], 'goal date at your target pace']);
+    } else if (c3 === 'pace' || (goal != null && c3 === 'date')) cols.push([r == null ? '–' : (r >= 0 ? '+' : '−') + fmtDelta(r * 7).replace(/ (kg|lb)$/, ''), (units() === 'kg' ? 'kg' : 'lb') + ' a week, lately']);
+    else cols.push([String(weighIns), 'weigh-ins logged']);
+    if (goal == null && !band && c3 === 'date') cols[2] = [String(weighIns), 'weigh-ins logged'];
+    // Columns sized to their content, so all three values can share the largest size that fits (104px when there's room)
+    var sy = 440, size = 104, GAP = 72, avail = W - 2 * P - GAP * 2, minCol = 210, widths;
+    function fitWidths(sz) { x.font = '700 ' + sz + 'px ' + FD; return cols.map(function (c) { return Math.max(minCol, x.measureText(c[0]).width + 8); }); }
+    widths = fitWidths(size);
+    while (widths.reduce(function (a, b) { return a + b; }, 0) > avail && size > 56) { size -= 2; widths = fitWidths(size); }
+    var spare = (avail - widths.reduce(function (a, b) { return a + b; }, 0)) / 3; widths = widths.map(function (w) { return w + spare; });
+    var cxs = [P, P + widths[0] + GAP, P + widths[0] + widths[1] + GAP * 2];
+    cols.forEach(function (c, i) {
+      var cx = cxs[i], maxw = widths[i];
+      x.font = '700 ' + size + 'px ' + FD;
+      x.fillStyle = v('--text'); x.fillText(c[0], cx - (i ? 0 : 4), sy);
+      x.fillStyle = v('--muted'); x.font = '500 30px ' + F; linesDown(x, c[1], cx, sy + 50, maxw, 38);
+      if (i) { x.strokeStyle = v('--line'); x.lineWidth = 2; x.beginPath(); x.moveTo(cx - GAP / 2, sy - 90); x.lineTo(cx - GAP / 2, sy + 80); x.stroke(); }
+    });
+
+    // ---- the chart: always shows the goal (and your range), plus the target pace ----
+    var CX = P, CW = W - 2 * P, chY = 600, chH = 500, FS = 30, PB = 56, ys = [];
     pts.forEach(function (q) { ys.push(dispNum(q.kg), dispNum(q.t)); });
     var lo = Math.min.apply(null, ys), hi = Math.max.apply(null, ys);
-    // like the app: the goal is drawn only when it's close; a faraway one is named under the headline instead
-    var showGoal = goal != null && style !== 'c' && (dispNum(goal) > hi ? dispNum(goal) - hi : dispNum(goal) < lo ? lo - dispNum(goal) : 0) <= Math.max((hi - lo) * 0.5, units() === 'kg' ? 0.5 : 1);
-    if (showGoal) { lo = Math.min(lo, dispNum(goal)); hi = Math.max(hi, dispNum(goal)); }
+    if (goal != null) { lo = Math.min(lo, dispNum(goal)); hi = Math.max(hi, dispNum(goal)); }
     if (band) { lo = Math.min(lo, dispNum(band[0])); hi = Math.max(hi, dispNum(band[1])); }
+    // The road ahead: with a goal, the chart runs on to where it's reached, at your target pace (dashed) and at your current pace (dotted),
+    // so its proportions show whether this is the start of a long journey or the last stretch of one.
+    var xEnd = m.today, paceEnd = null, fcEnd = null;
+    if (goal != null && dir && (goal - start.t) * dir > 0) paceEnd = start.n + Math.ceil((goal - start.t) * dir / (p.pace / 7));
+    var settled = m.today - m.first >= 14; // a first-fortnight pace is mostly noise, so no forecast until then
+    if (goal != null && settled && r != null && (goal - now) * r > 0) fcEnd = m.today + Math.ceil((goal - now) / r);
+    // the target pace sets how far the road ahead runs; a slower forecast just runs off the edge
+    if (goal != null) xEnd = Math.min(Math.max(m.today, paceEnd != null ? paceEnd : (fcEnd || m.today)), m.today + 730);
+    var pace = null;
+    if (dir) { var pe = paceEnd != null ? Math.min(paceEnd, xEnd) : xEnd; pace = [[start.n, start.t], [pe, start.t + dir * p.pace / 7 * (pe - start.n)]]; } // where the target pace takes you
+    else if (p.goal === 'maintain' && !band) pace = [[start.n, start.t], [m.today, start.t]];
+    var fcLine = fcEnd != null ? [[m.today, now], [Math.min(fcEnd, xEnd), now + r * (Math.min(fcEnd, xEnd) - m.today)]] : null;
     var need = units() === 'kg' ? 1.5 : 3.3; if (hi - lo < need) { var mid = (hi + lo) / 2; lo = mid - need / 2; hi = mid + need / 2; }
-    var top = FS + 30, bot = 20, inner = chH - PB - top - bot, kk = (hi - lo) / inner; hi += top * kk; lo -= bot * kk;
-    function X(n) { return CX + (n - x0) / Math.max(1, m.today - x0) * CW; }
+    var gTop = goal != null && dispNum(goal) >= hi - 1e-9, gBot = goal != null && dispNum(goal) <= lo + 1e-9;
+    var top = gTop ? FS + 22 : FS + 30, bot = gBot ? FS + 22 : 24, inner = chH - PB - top - bot, kk = (hi - lo) / inner; hi += top * kk; lo -= bot * kk;
+    function X(n) { return CX + (n - x0) / Math.max(1, xEnd - x0) * CW; }
     function Y(val) { return chY + (hi - val) / (hi - lo) * (chH - PB); }
-    x.lineJoin = 'round'; x.lineCap = 'round';
     if (band) { x.fillStyle = v('--band'); x.globalAlpha = 0.6; x.fillRect(CX, Y(dispNum(band[1])), CW, Y(dispNum(band[0])) - Y(dispNum(band[1]))); x.globalAlpha = 1; }
     x.strokeStyle = v('--line'); x.lineWidth = 2; x.beginPath(); x.moveTo(CX, chY + chH - PB); x.lineTo(CX + CW, chY + chH - PB); x.stroke();
-    // dates along the bottom
     x.fillStyle = v('--muted'); x.font = '500 ' + FS + 'px ' + F; var lastR = -1e9;
-    xTicks(x0, m.today, 'all').forEach(function (tk) {
+    xTicks(x0, xEnd, 'all').forEach(function (tk) {
       var lx = X(tk.n), w = x.measureText(tk.label).width, l = Math.max(CX, Math.min(CX + CW - w, lx - w / 2));
       if (l < lastR + 24) return; lastR = l + w; x.fillText(tk.label, l, chY + chH - 14);
     });
-    if (showGoal) { // the goal as a dashed line with its label
-      var gy = Y(dispNum(goal)); x.strokeStyle = v('--accent'); x.globalAlpha = 0.6; x.lineWidth = 3; x.setLineDash([12, 10]);
-      x.beginPath(); x.moveTo(CX, gy); x.lineTo(CX + CW, gy); x.stroke(); x.setLineDash([]); x.globalAlpha = 1;
-      x.fillStyle = v('--accent'); x.font = '600 ' + FS + 'px ' + F; x.fillText('Goal ' + fmtW(goal).replace('.0 ', ' ').replace(/\.0$/, ''), CX, gy + (gy < chY + 60 ? FS + 12 : -12));
+    if (xEnd > m.today) { // where the past ends and the road ahead begins
+      var tdx = X(m.today); x.strokeStyle = v('--border'); x.lineWidth = 2; x.beginPath(); x.moveTo(tdx, chY); x.lineTo(tdx, chY + chH - PB); x.stroke();
+      // "Today" sits on the road-ahead side, where there's room: at the foot when gaining, at the top when losing
+      x.fillStyle = v('--muted'); x.font = '600 ' + FS + 'px ' + F; x.fillText('Today', tdx + 10, dir < 0 ? chY + FS + 4 : chY + chH - PB - 12);
     }
-    // area under the trend
+    if (goal != null) { // the goal line, labelled inside at the left
+      var gy = Y(dispNum(goal)); x.strokeStyle = v('--accent'); x.globalAlpha = 0.7; x.lineWidth = 3; x.setLineDash([14, 10]);
+      x.beginPath(); x.moveTo(CX, gy); x.lineTo(CX + CW, gy); x.stroke(); x.setLineDash([]); x.globalAlpha = 1;
+      x.fillStyle = v('--accent'); x.font = '600 ' + FS + 'px ' + F; x.fillText('Goal ' + plain(goal), CX, gTop || gy < chY + 80 ? gy + FS + 12 : gy - 14);
+    }
+    if (pace) { x.strokeStyle = v('--goal'); x.lineWidth = 3; x.setLineDash([10, 10]); x.beginPath(); x.moveTo(X(pace[0][0]), Y(dispNum(pace[0][1]))); x.lineTo(X(pace[1][0]), Y(dispNum(pace[1][1]))); x.stroke(); x.setLineDash([]); }
     var grad = x.createLinearGradient(0, chY, 0, chY + chH - PB); grad.addColorStop(0, v('--accent')); grad.addColorStop(1, v('--bg'));
     x.globalAlpha = 0.16; x.fillStyle = grad; x.beginPath(); pts.forEach(function (q, i) { i ? x.lineTo(X(q.n), Y(dispNum(q.t))) : x.moveTo(X(q.n), Y(dispNum(q.t))); });
     x.lineTo(X(pts[pts.length - 1].n), chY + chH - PB); x.lineTo(X(pts[0].n), chY + chH - PB); x.closePath(); x.fill(); x.globalAlpha = 1;
     x.fillStyle = v('--daily'); pts.forEach(function (q) { x.beginPath(); x.arc(X(q.n), Y(dispNum(q.kg)), 6.5, 0, Math.PI * 2); x.fill(); });
     x.strokeStyle = v('--accent'); x.lineWidth = 8; x.beginPath(); pts.forEach(function (q, i) { i ? x.lineTo(X(q.n), Y(dispNum(q.t))) : x.moveTo(X(q.n), Y(dispNum(q.t))); }); x.stroke();
-    // start and today, labelled on the line
-    var sx = X(start.n), sy = Y(dispNum(start.t)), ex = X(pts[pts.length - 1].n), ey = Y(dispNum(now));
-    [[sx, sy], [ex, ey]].forEach(function (d, i) { x.fillStyle = v('--bg'); x.beginPath(); x.arc(d[0], d[1], 15, 0, Math.PI * 2); x.fill(); x.fillStyle = v('--accent'); x.beginPath(); x.arc(d[0], d[1], i ? 12 : 9, 0, Math.PI * 2); x.fill(); });
-    x.font = '700 ' + FS + 'px ' + F; x.fillStyle = v('--text'); x.strokeStyle = v('--bg'); x.lineWidth = 10; x.lineJoin = 'round';
-    var halo = function (t, a, b) { x.strokeText(t, a, b); x.fillText(t, a, b); }; // a halo in the background colour keeps labels clear of the dots
-    var up = ch >= 0; // put labels where the line isn't: below the start and above today when rising, the other way when falling
-    halo(fmtW(start.t), sx, sy + (up ? FS + 26 : -24));
-    x.textAlign = 'right'; halo(fmtW(now), ex, ey + (up ? -26 : FS + 26)); x.textAlign = 'left';
-    // key and footer
-    var ky = chY + chH + 52; x.font = '500 28px ' + F; x.fillStyle = v('--daily'); x.beginPath(); x.arc(P + 8, ky - 9, 7, 0, Math.PI * 2); x.fill();
-    x.fillStyle = v('--muted'); x.fillText('Daily weigh-ins', P + 26, ky);
-    var kx = P + 26 + x.measureText('Daily weigh-ins').width + 40; x.strokeStyle = v('--accent'); x.lineWidth = 6; x.beginPath(); x.moveTo(kx, ky - 9); x.lineTo(kx + 36, ky - 9); x.stroke();
-    x.fillText('Trend: the smoothed average', kx + 50, ky);
-    if (band) { var rx = kx + 50 + x.measureText('Trend: the smoothed average').width + 40; x.fillStyle = v('--band'); x.fillRect(rx, ky - 20, 36, 22); x.fillStyle = v('--muted'); x.fillText('Range', rx + 50, ky); }
+    if (fcLine) { // your current pace, carried on to the goal
+      x.strokeStyle = v('--accent'); x.lineWidth = 5; x.setLineDash([2, 12]); x.beginPath(); x.moveTo(X(fcLine[0][0]), Y(dispNum(fcLine[0][1]))); x.lineTo(X(fcLine[1][0]), Y(dispNum(fcLine[1][1]))); x.stroke(); x.setLineDash([]);
+      if (fcEnd <= xEnd) {
+        var ax = X(fcEnd), ay = Y(dispNum(goal)); x.fillStyle = v('--bg'); x.beginPath(); x.arc(ax, ay, 13, 0, Math.PI * 2); x.fill(); x.fillStyle = v('--accent'); x.beginPath(); x.arc(ax, ay, 9, 0, Math.PI * 2); x.fill();
+        var ad = new Date(isoOf(fcEnd) + 'T12:00:00Z'), atxt = '≈ ' + ad.getUTCDate() + ' ' + MONTHS[ad.getUTCMonth()];
+        x.font = '600 ' + FS + 'px ' + F; x.fillStyle = v('--accent'); x.strokeStyle = v('--bg'); x.lineWidth = 10; var aw = x.measureText(atxt).width, alx = Math.min(ax - aw / 2, CX + CW - aw), aly = ay + (dir > 0 ? FS + 24 : -22);
+        x.strokeText(atxt, alx, aly); x.fillText(atxt, alx, aly);
+      }
+    }
+    var sx = X(start.n), syy = Y(dispNum(start.t)), ex = X(pts[pts.length - 1].n), ey = Y(dispNum(now));
+    [[sx, syy], [ex, ey]].forEach(function (d, i) { x.fillStyle = v('--bg'); x.beginPath(); x.arc(d[0], d[1], 15, 0, Math.PI * 2); x.fill(); x.fillStyle = v('--accent'); x.beginPath(); x.arc(d[0], d[1], i ? 12 : 9, 0, Math.PI * 2); x.fill(); });
+    if (goal != null && (goal - now) * dir > 0) { // the gap to the goal, measured: a fine bracket from today up (or down) to the goal line
+      var gy2 = Y(dispNum(goal)), bx = xEnd > m.today ? ex + 22 : CX + CW - 2, y1 = ey + (gy2 < ey ? -22 : 22), y2 = gy2 + (gy2 < ey ? 8 : -8);
+      x.strokeStyle = v('--accent'); x.globalAlpha = 0.5; x.lineWidth = 2.5; x.beginPath(); x.moveTo(bx, y1); x.lineTo(bx, y2); x.moveTo(bx - 10, y2); x.lineTo(bx + 0, y2); x.moveTo(bx - 10, y1); x.lineTo(bx, y1); x.stroke(); x.globalAlpha = 1;
+      if (Math.abs(y2 - y1) > 90) { x.fillStyle = v('--accent'); x.font = '600 ' + FS + 'px ' + F; x.textAlign = 'right'; var tg = fmtDelta(goal - now) + ' to go', tgw = x.measureText(tg).width, tgx = bx - 20, tgy = (y1 + y2) / 2 + FS * 0.35;
+        if (tgx - tgw < CX + 220) { x.textAlign = 'left'; tgx = bx + 20; } // no room on the left (a journey just begun): label on the right
+        x.strokeStyle = v('--bg'); x.lineWidth = 10; x.strokeText(tg, tgx, tgy); x.fillText(tg, tgx, tgy); x.textAlign = 'left'; }
+    }
+    x.font = '700 ' + FS + 'px ' + F; x.fillStyle = v('--text'); x.strokeStyle = v('--bg'); x.lineWidth = 10;
+    var halo = function (t, a, b) { x.strokeText(t, a, b); x.fillText(t, a, b); }, up = ch >= 0;
+    if (ex - sx >= 220) { // room for both: start below (or above) its dot, today the other way
+      halo(fmtW(start.t), sx, syy + (up ? FS + 26 : -24));
+      x.textAlign = 'right'; halo(fmtW(now), ex, ey + (up ? -26 : FS + 26)); x.textAlign = 'left';
+    } else halo(fmtW(now), ex + 22, ey + (up ? FS + 30 : -22)); // a journey just begun: only today, out on the road-ahead side
+    // ---- key: everything on the chart, named ----
+    var ky = chY + chH + 54, kx = P; x.font = '500 28px ' + F;
+    var key = function (draw, txt) { draw(kx); x.fillStyle = v('--muted'); x.fillText(txt, kx + 46, ky); kx += 46 + x.measureText(txt).width + 34; };
+    key(function (k) { x.fillStyle = v('--daily'); x.beginPath(); x.arc(k + 14, ky - 9, 7, 0, Math.PI * 2); x.fill(); }, 'Weigh-ins');
+    key(function (k) { x.strokeStyle = v('--accent'); x.lineWidth = 6; x.beginPath(); x.moveTo(k, ky - 9); x.lineTo(k + 34, ky - 9); x.stroke(); }, 'Trend');
+    if (pace) key(function (k) { x.strokeStyle = v('--goal'); x.lineWidth = 3; x.setLineDash([8, 7]); x.beginPath(); x.moveTo(k, ky - 9); x.lineTo(k + 34, ky - 9); x.stroke(); x.setLineDash([]); }, dir ? 'Target pace' : 'Steady');
+    if (fcLine) key(function (k) { x.strokeStyle = v('--accent'); x.lineWidth = 5; x.setLineDash([2, 10]); x.beginPath(); x.moveTo(k + 2, ky - 9); x.lineTo(k + 34, ky - 9); x.stroke(); x.setLineDash([]); }, 'Forecast');
+    if (goal != null) key(function (k) { x.strokeStyle = v('--accent'); x.globalAlpha = 0.7; x.lineWidth = 3; x.setLineDash([8, 7]); x.beginPath(); x.moveTo(k, ky - 9); x.lineTo(k + 34, ky - 9); x.stroke(); x.setLineDash([]); x.globalAlpha = 1; }, 'Goal');
+    if (band) key(function (k) { x.fillStyle = v('--band'); x.fillRect(k, ky - 20, 34, 22); }, 'Range');
     var sc = shareComparison(m);
     if (sc) { x.fillStyle = v('--text'); x.font = '600 36px ' + F; wrapText(x, sc + '.', P, H - 86, W - 2 * P, 44); }
     return cv;
   }
-  if (/sharetest/.test(location.search)) window.__share = function (style) { return shareCanvas(model(), style).toDataURL('image/png'); }; // mockups only
+  if (/sharetest/.test(location.search)) window.__share = function (style, c3) { return shareCanvasD(model(), c3).toDataURL('image/png'); }; // for checking the image in tests only
+  function linesDown(x, text, X0, Y0, maxW, lh) { // wraps downwards from the first baseline
+    var words = text.split(' '), line = '', y = Y0;
+    words.forEach(function (w) { var t = line ? line + ' ' + w : w; if (x.measureText(t).width > maxW && line) { x.fillText(line, X0, y); y += lh; line = w; } else line = t; });
+    if (line) x.fillText(line, X0, y);
+  }
   function wrapText(x, text, X0, Y0, maxW, lh) {
     var words = text.split(' '), line = '', lines = [];
     words.forEach(function (w) { var t2 = line ? line + ' ' + w : w; if (x.measureText(t2).width > maxW && line) { lines.push(line); line = w; } else line = t2; });
