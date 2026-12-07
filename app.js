@@ -4,7 +4,7 @@
   'use strict';
 
   var KEY = 'purpleturtle.v1'; // kept from the app's old name so existing weigh-ins carry over
-  var VERSION = '2.8';
+  var VERSION = '2.9';
   var LB = 0.45359237;          // kg per lb
   var KCAL_PER_KG = 7700;       // approx. energy in 1 kg of body-weight change
   var ALPHA = 0.1;
@@ -235,6 +235,14 @@
 
   // ---------------- Setup ----------------
   function setupForm() { return { name: '', units: 'kg', kg: null, goal: 'lose', target: null, pace: 0.5 }; }
+  // Maintaining: an optional weight to stay around, give or take a tolerance (the band on your chart)
+  function maintainFields(id, pick, target, tol, tolAct, withSave) {
+    var input = wInput(id, target, { units: form ? form.units : undefined, size: 'small', label: 'Weight to stay around', pick: pick });
+    var h = '<div class="field"><label class="lbl" for="' + id + '">Weight to stay around <span class="opt">(optional)</span></label>' +
+      (withSave ? '<div class="wrow"><div class="grow">' + input + '</div><button type="button" class="btn small" data-act="saveGoal">Save</button></div>' : input) + '</div>';
+    h += '<div class="field"><span class="lbl">Give or take</span>' + seg(tolAct, [['0.5', tolTxt(0.5)], ['1', tolTxt(1)], ['2', tolTxt(2)]], String(tol), true) + '</div>';
+    return h;
+  }
   function viewSetup() {
     var f = form;
     var h = '<div class="intro">' + turtle(18) +
@@ -243,8 +251,10 @@
     h += '<div class="form">';
     h += '<div class="field"><label class="lbl" for="nm">Your first name <span class="opt">(optional)</span></label><input id="nm" class="text" type="text" autocomplete="given-name" maxlength="30" value="' + esc(f.name) + '"></div>';
     h += '<div class="field"><label class="lbl" for="' + (f.units === 'st' ? 'cw-st' : 'cw') + '">Weight today</label>' + wInput('cw', f.kg, { units: f.units, strong: true, label: 'Weight today', pick: 'setup' }) + '</div>';
-    h += '<div class="field"><span class="lbl">I want to</span>' + seg('setGoal', [['lose', 'Lose'], ['maintain', 'Maintain'], ['gain', 'Gain']], f.goal, true) + '</div>';
-    if (f.goal !== 'maintain') {
+    h += '<div class="field"><span class="lbl">I want to</span>' + seg('setGoal', [['lose', 'Lose'], ['maintain', 'Maintain'], ['gain', 'Gain'], ['track', 'Track']], f.goal, true) + '</div>';
+    if (f.goal === 'maintain') h += maintainFields('gw', 'setup', f.target, f.tol || 1, 'setTol');
+    else if (f.goal === 'track') h += '<p class="hint">Just your trend and weigh-ins: no targets, no pace colours.</p>';
+    else {
       h += '<div class="field"><label class="lbl" for="gw">Goal weight <span class="opt">(optional)</span></label>' + wInput('gw', f.target, { units: f.units, size: 'small', label: 'Goal weight', pick: 'setup' }) + '</div>';
       paceCtx['su-pace'] = { goal: f.goal, pace: f.pace, kg: f.kg, target: f.target, u: f.units };
       h += '<div class="field"><span class="lbl">Pace</span>' + paceControl('su-pace', paceCtx['su-pace']) + '</div>';
@@ -397,6 +407,7 @@
   function legendFor(tab, m, p) {
     if (tab === 'weekly') {
       var w = weeklyBand(m, p);
+      if (!w.band) return '<span><i style="height:8px;border-radius:2px;background:var(--accent)"></i>Weekly trend change</span>';
       return '<span><i style="height:8px;border-radius:2px;background:var(--accent)"></i>Weekly trend change</span>' +
         '<span><i style="border-top:2px dashed var(--goal)"></i>' + (p.goal === 'maintain' ? 'Steady' : 'Target ' + fmtPace(p.pace).replace('/wk', '')) + '</span>' +
         '<span><i style="height:8px;background:var(--band)"></i>' + (p.goal === 'maintain' ? 'Within ± ' + fmtDelta(w.band[1]) : 'Recommended ' + bandTxt(w)) + '</span>' +
@@ -405,7 +416,8 @@
     if (tab === 'patterns') return '<span><i style="height:8px;border-radius:2px;background:var(--accent)"></i>Heavier than usual</span><span><i style="height:8px;border-radius:2px;background:var(--daily)"></i>Lighter than usual</span>';
     // The goal, today's value and the forecast date are labelled on the chart itself; the key covers only what isn't.
     return '<span><b class="dot"></b>Weigh-ins</span><span><i style="height:3px;border-radius:2px;background:var(--accent)"></i>Trend</span>' + (S.fast ? '<span><i style="height:2px;border-radius:2px;background:var(--fast)"></i>Faster</span>' : '') +
-      '<span><i style="border-top:2px dashed var(--goal)"></i>' + (p.goal === 'maintain' ? 'Steady' : 'Target') + '</span>';
+      (p.goal === 'track' ? '' : mBand(p) ? '<span><i style="height:8px;border-radius:2px;background:var(--band)"></i>Your range</span>'
+        : '<span><i style="border-top:2px dashed var(--goal)"></i>' + (p.goal === 'maintain' ? 'Steady' : 'Target') + '</span>');
   }
   // Draw the chart to fit its box: a fixed shape in portrait, the box's real size in landscape
   function drawChart() {
@@ -438,8 +450,12 @@
   // ---- Weekly tab: how much the trend moved in each calendar week (Mon–Sun) ----
   function dispDelta(kg) { return units() === 'kg' ? kg : toLb(kg); }
   function fmtSigned(v, dp) { return (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(dp); }
+  // Maintaining can have a weight to stay around, give or take a tolerance: that's the band on the chart
+  function mBand(p) { return p.goal === 'maintain' && p.target != null ? [p.target - (p.tol || 1), p.target + (p.tol || 1)] : null; }
+  function tolTxt(kg) { return units() === 'kg' ? '± ' + kg + ' kg' : '± ' + Math.round(toLb(kg)) + ' lb'; }
   function weeklyBand(m, p) {
     var dir = p.goal === 'lose' ? -1 : p.goal === 'gain' ? 1 : 0;
+    if (p.goal === 'track') return { dir: 0, target: null, band: null }; // just tracking: no plan to measure against
     if (!dir) return { dir: 0, target: 0, band: [-0.1, 0.1] };
     var z = paceZone(p.goal, m.now) || [p.pace, p.pace];
     return { dir: dir, target: dir * p.pace, band: dir > 0 ? [z[0], z[1]] : [-z[1], -z[0]], zone: z };
@@ -449,6 +465,7 @@
   function paceStatus(v, m, p) {
     if (v == null) return '';
     var b = weeklyBand(m, p);
+    if (!b.band) return '';
     if (!b.dir) return Math.abs(v) <= 0.1 ? 'in' : 'fast';
     var x = v * b.dir;
     return x > b.zone[1] + 0.005 ? 'fast' : x >= b.zone[0] - 0.005 ? 'in' : 'slow';
@@ -473,7 +490,7 @@
   function weeklyHTML(m, p, W, H) {
     var wk = weeklyData(m), b = weeklyBand(m, p);
     var PL = 40, PR = 8, PT = 20, PB = 24;
-    var vals = [0, dispDelta(b.band[0]), dispDelta(b.band[1]), dispDelta(b.target)];
+    var vals = b.band ? [0, dispDelta(b.band[0]), dispDelta(b.band[1]), dispDelta(b.target)] : [0];
     wk.forEach(function (x) { vals.push(dispDelta(x.v)); });
     var lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals), padv = (hi - lo) * 0.12 || 0.1;
     lo -= padv; hi += padv;
@@ -481,13 +498,13 @@
     function Y(v) { return PT + (hi - v) / (hi - lo) * (H - PT - PB); }
     var dp = units() === 'kg' ? 2 : 1, sdp = step < 0.1 ? 2 : step < 1 ? 1 : 0;
     var s = '<svg class="chart" style="font-size:' + chartFS(W) + 'px" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="How much your trend moved each week, against your recommended range">';
-    s += '<rect x="' + PL + '" y="' + Y(dispDelta(b.band[1])).toFixed(1) + '" width="' + (W - PL - PR) + '" height="' + Math.max(1, Y(dispDelta(b.band[0])) - Y(dispDelta(b.band[1]))).toFixed(1) + '" fill="var(--band)"/>';
+    if (b.band) s += '<rect x="' + PL + '" y="' + Y(dispDelta(b.band[1])).toFixed(1) + '" width="' + (W - PL - PR) + '" height="' + Math.max(1, Y(dispDelta(b.band[0])) - Y(dispDelta(b.band[1]))).toFixed(1) + '" fill="var(--band)"/>';
     for (var y = lo; y <= hi + 1e-9; y += step) {
       var yy = Math.abs(y) < 1e-9 ? 0 : y;
       s += '<path d="M' + PL + ' ' + Y(yy).toFixed(1) + 'H' + (W - PR) + '" stroke="' + (yy === 0 ? 'var(--border)' : 'var(--line)') + '" stroke-width="1"/>';
       s += '<text x="0" y="' + (Y(yy) + 3.5).toFixed(1) + '">' + fmtSigned(yy, sdp) + '</text>';
     }
-    s += '<path d="M' + PL + ' ' + Y(dispDelta(b.target)).toFixed(1) + 'H' + (W - PR) + '" stroke="var(--goal)" stroke-width="1.5" stroke-dasharray="4 4"/>';
+    if (b.target != null) s += '<path d="M' + PL + ' ' + Y(dispDelta(b.target)).toFixed(1) + 'H' + (W - PR) + '" stroke="var(--goal)" stroke-width="1.5" stroke-dasharray="4 4"/>';
     var bw = (W - PL - PR) / Math.max(wk.length, 1), showVals = bw >= 34, every = Math.max(1, Math.ceil(44 / bw));
     wk.forEach(function (x, i) {
       var v = dispDelta(x.v), bx = PL + i * bw + bw * 0.2, w = Math.max(2, bw * 0.6), y0 = Y(Math.max(v, 0)), hh = Math.max(1, Math.abs(Y(v) - Y(0)));
@@ -503,9 +520,10 @@
       var amt = units() === 'kg' ? Math.abs(cur.v).toFixed(2) + ' kg' : fmtDelta(cur.v);
       var verb = Math.abs(cur.v) < 0.005 ? 'Your trend hasn’t moved ' + soFar : 'Your trend ' + (cur.v > 0 ? 'gained ' : 'lost ') + amt + ' ' + soFar;
       var where;
-      if (!b.dir) where = Math.abs(cur.v) <= 0.1 ? 'holding steady' : 'drifting ' + (cur.v > 0 ? 'up' : 'down');
+      if (!b.band) where = '';
+      else if (!b.dir) where = Math.abs(cur.v) <= 0.1 ? 'holding steady' : 'drifting ' + (cur.v > 0 ? 'up' : 'down');
       else { var x = cur.v * b.dir; where = x > b.zone[1] + 0.005 ? 'faster than your recommended range' : x < -0.02 ? 'the opposite way to your goal' : x < b.zone[0] - 0.005 ? 'slower than your recommended range' : 'inside your recommended range'; }
-      note = verb + ' · ' + where;
+      note = verb + (where ? ' · ' + where : '');
     }
     return { svg: s, note: note };
   }
@@ -575,6 +593,8 @@
     jumpDown:['Down {d} since your last weigh-in. Nice, but it’s mostly water. The trend is the one to trust.', 'Down {d} today! Enjoy it, but the trend tells the real story.', 'Down {d} overnight. Lovely, but let’s not get carried away.'],
     near:    ['Less than {r} to go. Nearly there.', 'So close! Less than {r} to go.', 'Under {r} to go. I can almost see the finish line from here, and I’m very short.'],
     halfway: ['You’re past halfway to your goal.', 'Halfway there! Look how far you’ve come.', 'Halfway. Turtles always get there in the end.'],
+    still:   ['Your trend barely moved this week.', 'Barely a ripple this week.', 'Your trend sat as still as a turtle on a rock this week.'],
+    moved:   ['Your trend moved {dir} {d} this week.', 'Your trend went {dir} {d} this week. Logged!', '{d} {dir} this week. Logged, no opinions.'],
     steady:  ['Holding steady. That’s exactly the plan.', 'Rock steady this week. Nicely done.', 'Steady as a turtle on a sunny rock.'],
     drift:   ['Your trend drifted {dir} {d} this week. Worth keeping an eye on.', 'A little drift {dir} this week. Easy to nudge back.', 'Bit of a drift {dir} this week. Nothing a turtle can’t handle.'],
     wrongWay:['Your trend moved {dir} {d} this week. One week is just one week.', 'A small step back this week. It happens to everyone, and next week is a new one.', 'Wrong way this week? Turtles reverse sometimes too. Then they carry on.'],
@@ -794,7 +814,11 @@
     var ti = TONES[tone] != null ? TONES[tone] : 0;
     if (!key || key === 'near' || key === 'halfway') { var fun = funLine(m, ti); if (fun) return fun; }
     if (!key) {
-      if (!dir) { if (Math.abs(wc) < 0.15) key = 'steady'; else { key = 'drift'; vars.dir = wc > 0 ? 'up' : 'down'; vars.d = fmtDelta(wc); } }
+      if (p.goal === 'track') { if (Math.abs(wc) < 0.1) key = 'still'; else { key = 'moved'; vars.dir = wc > 0 ? 'up' : 'down'; vars.d = fmtDelta(wc); } } // tracking: describe, never judge
+      else if (!dir) {
+        var bd = mBand(p), inBand = bd ? m.now >= bd[0] && m.now <= bd[1] : Math.abs(wc) < 0.15; // with a range set, "steady" means inside it
+        if (inBand) key = 'steady'; else { key = 'drift'; vars.dir = wc > 0 ? 'up' : 'down'; vars.d = fmtDelta(wc); }
+      }
       else if (wc * dir < -0.05) { key = 'wrongWay'; vars.dir = wc > 0 ? 'up' : 'down'; vars.d = fmtDelta(wc); }
       else if (Math.abs(wc) < 0.05) key = 'flat';
       else if (Math.abs(wc) > p.pace * 1.4) key = dir < 0 ? 'fastLose' : 'fastGain';
@@ -817,13 +841,22 @@
   }
   function goalTile(m, p) {
     var dir = p.goal === 'lose' ? -1 : p.goal === 'gain' ? 1 : 0;
+    var bd = mBand(p);
+    if (bd) { // maintaining with a range: where you are against it
+      var off = m.now > bd[1] ? m.now - bd[1] : m.now < bd[0] ? m.now - bd[0] : 0, st = off ? 'fast' : 'in';
+      return '<div class="tile"><span class="k">Your range</span><span class="v num">' + (off ? fmtDelta(off) + (off > 0 ? ' above' : ' below') : 'Inside') + '</span>' +
+        '<span class="s"><i class="sd ' + st + '" aria-hidden="true"></i>' + fmtW(p.target).replace('.0 ', ' ').replace(/\.0$/, '') + ' ' + tolTxt(p.tol || 1) + '</span></div>';
+    }
     if (!dir) {
       var t28 = trendAt(m.sr, m.today - 28);
-      return '<div class="tile"><span class="k">4-week change</span><span class="v num">' + (t28 == null ? '–' : (m.now - t28 >= 0 ? '+' : '−') + fmtDelta(m.now - t28)) + '</span><span class="s">' + (t28 == null ? 'after 4 weeks' : 'keeping steady') + '</span></div>';
+      return '<div class="tile"><span class="k">4-week change</span><span class="v num">' + (t28 == null ? '–' : (Math.abs(m.now - t28) < 0.05 ? '' : m.now - t28 > 0 ? '+' : '−') + fmtDelta(m.now - t28)) + '</span><span class="s">' + (t28 == null ? 'after 4 weeks' : 'keeping steady') + '</span></div>';
     }
     if (p.target == null) {
       var r = m.ratePerDay != null ? m.ratePerDay * 7 : null;
-      return '<div class="tile"><span class="k">Current pace</span><span class="v num">' + (r == null ? '–' : (r >= 0 ? '+' : '−') + fmtDelta(r) + '/wk') + '</span><span class="s">target ' + fmtPace(p.pace) + '</span></div>';
+      // no goal weight: a small sense of distance instead ("+1 kg by ≈ 4 Jan at this pace")
+      var step1 = units() === 'kg' ? 1 : 2 / 2.20462, by = r != null && r * dir > 0.02 ? '≈ ' + fmtDate(isoOf(m.today + Math.ceil(step1 / Math.abs(r / 7)))) : null;
+      var byTxt = by ? '<span class="s2 quiet">' + (dir > 0 ? '+' : '−') + (units() === 'kg' ? '1 kg' : '2 lb') + ' by ' + by + ' at this pace</span>' : '';
+      return '<div class="tile"><span class="k">Current pace</span><span class="v num">' + (r == null ? '–' : (r >= 0 ? '+' : '−') + fmtDelta(r) + '/wk') + '</span><span class="s">target ' + fmtPace(p.pace) + '</span>' + byTxt + '</div>';
     }
     var label = 'Goal ' + fmtW(p.target).replace('.0 ', ' ').replace(/\.0$/, '');
     var remaining = p.target - m.now;
@@ -896,9 +929,12 @@
     var xMax = fc ? fc.x1 : today;
     var startT = trendAt(m.sr, xMin); if (startT == null) startT = m.sr[0].t;
     var paceStartX = Math.max(xMin, m.first);
-    var pace = [[paceStartX, startT], [xMax, startT + dir * p.pace / 7 * (xMax - paceStartX)]];
-    return { xMin: xMin, xMax: xMax, today: today, pts: pts, pace: pace, goal: goal, fc: fc };
+    var band = mBand(p);
+    var pace = p.goal === 'track' || band ? [] : [[paceStartX, startT], [xMax, startT + dir * p.pace / 7 * (xMax - paceStartX)]];
+    return { xMin: xMin, xMax: xMax, today: today, pts: pts, pace: pace, goal: goal, fc: fc, band: band };
   }
+  var MEAS = null; // measures text the way the chart will draw it, so tags fit their words
+  function textW(str, size, weight) { MEAS = MEAS || document.createElement('canvas').getContext('2d'); MEAS.font = weight + ' ' + size + "px 'Mona Sans', system-ui, sans-serif"; return MEAS.measureText(str).width; }
   var CH = null; // last drawn chart geometry, for touch-to-explore
   // Chart text is the 13px Small size. Portrait charts are drawn 350 wide and scaled to the card (~0.9×), so they use 14 to land at 13.
   function chartFS(W) { return W === 350 ? 14 : 13; }
@@ -914,7 +950,7 @@
     var goalIn = false, goalEdge = null;
     if (c.goal != null) {
       var g = dispNum(c.goal), dist = g > dhi ? g - dhi : g < dlo ? dlo - g : 0;
-      if ((c.fc && c.fc.reached) || dist <= Math.max((dhi - dlo) * 0.5, units() === 'kg' ? 0.5 : 1)) { goalIn = true; ys.push(g); }
+      if ((c.fc && c.fc.reached) || rk === 'all' || dist <= Math.max((dhi - dlo) * 0.5, units() === 'kg' ? 0.5 : 1)) { goalIn = true; ys.push(g); }
       else goalEdge = g > dhi ? 'top' : 'bottom';
     }
     var lo = Math.min.apply(null, ys), hi = Math.max.apply(null, ys), gstep = 0;
@@ -923,6 +959,7 @@
       // Maintaining: the flat "Steady" line is the reference, so keep it in view.
       // Gaining or losing: the target line never stretches the chart (it's clipped where it runs out).
       if (S.profile.goal === 'maintain') c.pace.forEach(function (q) { var v = dispNum(q[1]); lo = Math.min(lo, v); hi = Math.max(hi, v); });
+      if (c.band) { var bh = dispNum(c.band[1]) - dispNum(c.band[0]); lo = Math.min(lo, dispNum(c.band[0]) - bh * 0.2); hi = Math.max(hi, dispNum(c.band[1]) + bh * 0.2); } // your range stays in view, edges and all
       // Never less than 1.5 kg (3.3 lb) tall, so an ordinary wobble never looks like a cliff.
       // Grow away from the goal, so no empty space opens up beyond it.
       var need = units() === 'kg' ? 1.5 : 3.3, more = need - (hi - lo);
@@ -938,9 +975,10 @@
       var lo0 = lo, hi0 = hi;
       var fit = function (topPx, botPx) { var k = (hi0 - lo0) / (H - PB - topPx - botPx); hi = hi0 + topPx * k; lo = lo0 - botPx * k; };
       var dotRoom = c.fc && c.fc.reached ? 7 : 1; // the forecast's goal dot sits on the goal line: keep it whole
-      var botPx = gEdgeBot ? dotRoom - 1 : 12, topPx = gEdgeTop ? dotRoom : 12;
+      var tagRoom = FS + 18; // a faraway goal's tag sits in its own strip, top (gaining) or bottom (losing)
+      var botPx = gEdgeBot ? dotRoom - 1 : goalEdge === 'bottom' ? tagRoom : 12, topPx = gEdgeTop ? dotRoom : goalEdge === 'top' ? tagRoom : 12;
       fit(topPx, botPx);
-      if (c.fc && !gEdgeTop) { // would the data run into "Today" at the foot of its line? then make room for it at the top
+      if (c.fc && !gEdgeTop && goalEdge !== 'top') { // would the data run into "Today" at the foot of its line? then make room for it at the top
         var txp = PL + (c.today - c.xMin) / (c.xMax - c.xMin) * (W - PL - PR);
         var Yp = function (v) { return (hi - v) / (hi - lo) * (H - PB); };
         var hit = c.pts.some(function (q) { var qx = PL + (q.n - c.xMin) / (c.xMax - c.xMin) * (W - PL - PR); if (qx < txp - FS * 3.2 || qx > txp) return false; return [q.kg, q.t, S.fast ? q.f : q.t].some(function (v) { return Yp(dispNum(v)) > H - PB - FS - 10; }); });
@@ -961,6 +999,8 @@
     var s = '<svg id="chart" class="chart" style="font-size:' + FS + 'px" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Chart of daily weigh-ins, your trend' + (c.goal != null ? ' and your goal' : '') + '. Your trend is ' + fmtW(m.now) + '. Touch and drag to read any day.">';
     s += '<defs><clipPath id="plot"><rect x="' + PL + '" y="0" width="' + (W - PL) + '" height="' + (H - PB + 2) + '"/></clipPath>' +
       '<linearGradient id="trendfill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--accent);stop-opacity:.22"/><stop offset="1" style="stop-color:var(--accent);stop-opacity:0"/></linearGradient></defs>';
+    if (c.band) { var bt = Y(dispNum(c.band[1])), bb = Y(dispNum(c.band[0])); s += '<rect x="' + PL + '" y="' + bt.toFixed(1) + '" width="' + (W - PL - PR) + '" height="' + Math.max(1, bb - bt).toFixed(1) + '" fill="var(--band)" fill-opacity="0.6"/>' +
+      '<path d="M' + PL + ' ' + bt.toFixed(1) + 'H' + (W - PR) + 'M' + PL + ' ' + bb.toFixed(1) + 'H' + (W - PR) + '" stroke="var(--steady)" stroke-opacity="0.45" stroke-width="1"/>'; } // your range, when maintaining
     if (EDGE && !(goalIn && Math.abs(Y(dispNum(c.goal)) - (H - PB)) < 1)) s += '<path d="M0 ' + (H - PB) + 'H' + W + '" stroke="var(--line)" stroke-width="1"/>'; // a baseline under the dates (unless the goal is the floor)
     else for (var y = Math.ceil(lo / gstep - 1e-9) * gstep; y <= hi + 1e-9; y += gstep) {
       s += '<path d="M' + PL + ' ' + Y(y).toFixed(1) + 'H' + (W - PR) + '" stroke="var(--line)" stroke-width="1"/>';
@@ -1014,7 +1054,7 @@
       } else s += '<text x="' + (gl ? PL + 4 : W - PR) + '" y="' + (gy - 5).toFixed(1) + '" text-anchor="' + (gl ? 'start' : 'end') + '" style="font-weight:600;fill:var(--accent)">' + gtxt + '</text>';
     }
     // pace line
-    s += '<path d="M' + X(c.pace[0][0]).toFixed(1) + ' ' + Y(dispNum(c.pace[0][1])).toFixed(1) + 'L' + X(c.pace[1][0]).toFixed(1) + ' ' + Y(dispNum(c.pace[1][1])).toFixed(1) + '" stroke="var(--goal)" stroke-width="1.5" stroke-dasharray="4 4" fill="none"/>';
+    if (c.pace.length) s += '<path d="M' + X(c.pace[0][0]).toFixed(1) + ' ' + Y(dispNum(c.pace[0][1])).toFixed(1) + 'L' + X(c.pace[1][0]).toFixed(1) + ' ' + Y(dispNum(c.pace[1][1])).toFixed(1) + '" stroke="var(--goal)" stroke-width="1.5" stroke-dasharray="4 4" fill="none"/>';
     function path(key) { return c.pts.map(function (x, i) { return (i ? 'L' : 'M') + X(x.n).toFixed(1) + ' ' + Y(dispNum(x[key])).toFixed(1); }).join(''); }
     // a smooth curve through the points (Catmull-Rom as cubic Béziers)
     function smooth(key) {
@@ -1053,8 +1093,12 @@
     s += '</g>';
     s += '<text id="endlabel" x="' + (lx - 9).toFixed(1) + '" y="' + (ly < PT + 18 ? ly + 22 : ly - 11).toFixed(1) + '" text-anchor="end" style="font-weight:600;fill:var(--accent);stroke:var(--surface);stroke-width:4px;stroke-linejoin:round;paint-order:stroke">' + fmtW(lp.t) + '</text>';
     if (goalEdge) {
-      var ey = goalEdge === 'top' ? (EDGE ? FS + 2 : PT - 2) : H - PB - 4;
-      s += '<text x="' + (W - PR - (EDGE ? EM : 0)) + '" y="' + ey + '" text-anchor="end" style="font-weight:600;fill:var(--accent)">Goal ' + esc(fmtW(c.goal).replace('.0 ', ' ').replace(/\.0$/, '')) + (c.fc && c.fc.goalAt ? ' · ≈ ' + fmtDate(isoOf(c.fc.goalAt)) : '') + (goalEdge === 'top' ? ' ↑' : ' ↓') + '</text>';
+      // A faraway goal: a tag in the corner, clearly not a line on the chart ("Goal 80 kg · 2.7 kg to go ↑")
+      var gtag = 'Goal ' + esc(fmtW(c.goal).replace('.0 ', ' ').replace(/\.0$/, '')) + ' · ' + fmtDelta(c.goal - m.now) + ' to go ' + (goalEdge === 'top' ? '↑' : '↓');
+      var tw2 = textW(gtag.replace(/&amp;/g, '&'), FS, 600) + 20, th2 = FS + 10, tx2 = PL + EM, ty2 = goalEdge === 'top' ? 4 : H - PB - th2 - 4;
+      if (!EDGE) { tx2 = W - PR - tw2; ty2 = goalEdge === 'top' ? 0 : H - PB - th2; }
+      s += '<rect x="' + tx2.toFixed(1) + '" y="' + ty2.toFixed(1) + '" width="' + tw2.toFixed(1) + '" height="' + th2 + '" rx="' + (th2 / 2) + '" fill="var(--raised)"/>';
+      s += '<text x="' + (tx2 + 10).toFixed(1) + '" y="' + (ty2 + th2 / 2 + FS * 0.35).toFixed(1) + '" style="font-weight:600;fill:var(--accent)">' + gtag + '</text>';
     }
     // touch-to-explore overlay
     s += '<g id="scrub" style="display:none;pointer-events:none"><path id="scrub-line" d="" stroke="var(--muted)" stroke-width="1" stroke-dasharray="2 3"/>' +
@@ -1117,8 +1161,10 @@
     h += '<section class="card"><h2 class="section-title">You</h2>' +
       '<div class="field"><label class="lbl" for="s-name">First name</label><input id="s-name" class="text" type="text" maxlength="30" value="' + esc(p.name) + '" data-change="name"></div>' +
       '<div class="field"><span class="lbl">Units</span>' + seg('units', [['kg', 'kg'], ['st', 'st &amp; lb'], ['lb', 'lb']], p.units, true) + '</div></section>';
-    h += '<section class="card"><h2 class="section-title">Goal</h2>' + seg('goal', [['lose', 'Lose'], ['maintain', 'Maintain'], ['gain', 'Gain']], p.goal, true);
-    if (p.goal !== 'maintain') {
+    h += '<section class="card"><h2 class="section-title">Goal</h2>' + seg('goal', [['lose', 'Lose'], ['maintain', 'Maintain'], ['gain', 'Gain'], ['track', 'Track']], p.goal, true);
+    if (p.goal === 'maintain') h += maintainFields('s-goal', 'settings', p.target, p.tol || 1, 'tol', true);
+    else if (p.goal === 'track') h += '<p class="hint">Just your trend and weigh-ins: no targets, no pace colours.</p>';
+    else {
       h += '<div class="field"><span class="lbl">Goal weight <span class="opt">(optional)</span></span><div class="wrow"><div class="grow">' + wInput('s-goal', p.target, { size: 'small', pick: 'settings', label: 'Goal weight' }) + '</div><button type="button" class="btn small" data-act="saveGoal">Save</button></div></div>';
       var mNow = model();
       paceCtx['s-pace'] = { goal: p.goal, pace: p.pace, kg: mNow ? mNow.now : null, target: p.target, u: p.units };
@@ -1194,12 +1240,14 @@
   // ======================================================================
   var A = {
     setUnits: function (el) { captureSetup(); form.units = el.dataset.v; render(); },
-    setGoal: function (el) { captureSetup(); form.goal = el.dataset.v; form.pace = clampPace(form.goal, form.pace); render(); },
+    setGoal: function (el) { captureSetup(); form.goal = el.dataset.v; if (form.goal === 'lose' || form.goal === 'gain') form.pace = clampPace(form.goal, form.pace); render(); },
+    setTol: function (el) { captureSetup(); form.tol = +el.dataset.v; render(); },
+    tol: function (el) { S.profile.tol = +el.dataset.v; save(); render(); },
     start: function () {
       captureSetup();
       if (!validKg(form.kg)) { toast('Enter your weight today', 'err'); return; }
       if (form.target != null && !validKg(form.target)) { toast('That goal weight doesn’t look right', 'err'); return; }
-      S.profile = { name: form.name, units: form.units, goal: form.goal, target: form.goal === 'maintain' ? null : form.target, pace: form.pace };
+      S.profile = { name: form.name, units: form.units, goal: form.goal, target: form.goal === 'track' ? null : form.target, pace: form.pace, tol: form.tol || 1 };
       upsert(todayISO(), form.kg); form = null; save(); go('home');
     },
     saveToday: function () {
@@ -1217,11 +1265,17 @@
     chev: function (el) { var i = (tabIndex() + (+el.dataset.d) + TABS.length) % TABS.length; S.ui.tab = TABS[i][0]; save(); chartAnim = 'fade'; render(); var b = document.querySelector('.chev[data-d="' + el.dataset.d + '"]'); if (b) b.focus({ preventScroll: true }); },
     info: function () { sheet('What’s your trend?', '<p>Your estimated true weight: a smoothed average of your weigh-ins that gives recent days more say.</p><p>Daily weight bounces around with water, salt and food, so a single day tells you little. The trend moves slowly and shows where you’re really heading.</p>'); },
     units: function (el) { S.profile.units = el.dataset.v; save(); render(); },
-    goal: function (el) { S.profile.goal = el.dataset.v; if (el.dataset.v === 'maintain') S.profile.target = null; else S.profile.pace = clampPace(el.dataset.v, S.profile.pace); save(); render(); },
+    goal: function (el) {
+      var was = S.profile.goal; S.profile.goal = el.dataset.v;
+      if (was !== el.dataset.v) S.profile.target = null; // a goal weight means something different in each mode, so switching clears it
+      if (el.dataset.v === 'lose' || el.dataset.v === 'gain') S.profile.pace = clampPace(el.dataset.v, S.profile.pace);
+      save(); render();
+    },
     saveGoal: function () {
       var kg = readW('s-goal');
       if (kg != null && !validKg(kg)) { toast('That goal weight doesn’t look right', 'err'); return; }
-      S.profile.target = kg; save(); render(); toast(kg == null ? 'Goal weight cleared' : 'Goal saved', 'ok');
+      S.profile.target = kg; save(); render();
+      toast(S.profile.goal === 'maintain' ? (kg == null ? 'Range cleared' : 'Range saved') : (kg == null ? 'Goal weight cleared' : 'Goal saved'), 'ok');
     },
     foodFun: function (el) { S.foodFun = el.dataset.v === '1'; save(); render(); },
     drinkFun: function (el) { S.drinkFun = el.dataset.v === '1'; save(); render(); },
@@ -1310,46 +1364,11 @@
     if (document.fonts && document.fonts.load) Promise.all([document.fonts.load("700 150px 'Hubot Sans'"), document.fonts.load("500 38px 'Mona Sans'"), document.fonts.load("600 44px 'Mona Sans'")]).then(function () { drawShare(m); }, function () { drawShare(m); });
     else drawShare(m);
   }
+  // The share image is read by people who don't know the app, so it carries its own context:
+  // whose trend and over what dates, the change as the headline, and a chart with its start, today, dates and goal labelled.
+  var SHARE_STYLE = 'a';
   function drawShare(m) {
-    var cs = getComputedStyle(document.documentElement);
-    function v(n) { return cs.getPropertyValue(n).trim(); }
-    var W = 1080, H = 1350, P = 90, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
-    var x = cv.getContext('2d');
-    x.fillStyle = v('--bg'); x.fillRect(0, 0, W, H);
-    // the mark, drawn on its own canvas so the eye and waves are real cut-outs
-    var FSZ = 52, mh = FSZ * 0.729 * 1.06, k = mh / T_VB[3], mw = T_VB[2] * k, base = P + 70;
-    var tc = document.createElement('canvas'); tc.width = Math.ceil(mw); tc.height = Math.ceil(mh);
-    var tx = tc.getContext('2d'); tx.scale(k, k); tx.translate(-T_VB[0], -T_VB[1]);
-    tx.fillStyle = v('--accent'); tx.fill(new Path2D(T_BODY));
-    tx.globalCompositeOperation = 'destination-out'; tx.fill(new Path2D(T_CUT));
-    tx.beginPath(); tx.arc(T_EYE[0], T_EYE[1], T_EYE[2], 0, Math.PI * 2); tx.fill();
-    x.drawImage(tc, P, base - mh + FSZ * 0.02);
-    var F = "'Mona Sans', system-ui, sans-serif", FD = "'Hubot Sans', 'Mona Sans', system-ui, sans-serif";
-    x.fillStyle = v('--text'); x.font = '700 ' + FSZ + 'px ' + FD; x.textBaseline = 'alphabetic';
-    x.fillText('Terrapin', P + mw + FSZ * 0.33, base);
-    x.fillStyle = v('--muted'); x.font = '500 38px ' + F; x.textBaseline = 'alphabetic';
-    x.fillText((S.profile.name ? S.profile.name + '’s trend' : 'My trend') + ' · ' + fmtDay(todayISO()), P, 330);
-    x.fillStyle = v('--text'); x.font = '700 150px ' + FD; x.fillText(fmtW(m.now).replace(/ (kg|lb)$/, ''), P - 6, 480);
-    var tw = x.measureText(fmtW(m.now).replace(/ (kg|lb)$/, '')).width;
-    x.fillStyle = v('--muted'); x.font = '500 54px ' + F; x.fillText(units() === 'kg' ? 'kg' : 'lb', P + tw + 10, 480);
-    var wc = m.weekChange;
-    x.fillStyle = v('--accent'); x.font = '600 44px ' + F;
-    x.fillText(wc == null ? '' : Math.abs(wc) < 0.05 ? 'Steady this week' : (wc < 0 ? '↓ ' : '↑ ') + fmtDelta(wc) + ' this week', P, 560);
-    // chart (last month)
-    var c = chartData(m, "1m"), CX = P, CY = 640, CW = W - 2 * P, CH = 440;
-    var ys = []; c.pts.forEach(function (q) { ys.push(q.kg, q.t); });
-    var lo = Math.min.apply(null, ys) - 0.3, hi = Math.max.apply(null, ys) + 0.3;
-    function X(n) { return CX + (n - c.xMin) / (c.xMax - c.xMin) * CW; }
-    function Y(val) { return CY + (hi - val) / (hi - lo) * CH; }
-    x.fillStyle = v('--surface'); roundRect(x, CX - 30, CY - 40, CW + 60, CH + 80, 40); x.fill();
-    x.lineJoin = 'round'; x.lineCap = 'round';
-    x.fillStyle = v('--daily'); c.pts.forEach(function (q) { x.beginPath(); x.arc(X(q.n), Y(q.kg), 7, 0, Math.PI * 2); x.fill(); }); // weigh-ins as dots, like the app
-    x.strokeStyle = v('--accent'); x.lineWidth = 9; x.beginPath(); c.pts.forEach(function (q, i) { i ? x.lineTo(X(q.n), Y(q.t)) : x.moveTo(X(q.n), Y(q.t)); }); x.stroke();
-    var lp = c.pts[c.pts.length - 1]; x.fillStyle = v('--accent'); x.beginPath(); x.arc(X(lp.n), Y(lp.t), 14, 0, Math.PI * 2); x.fill();
-    var sc = shareComparison(m);
-    if (sc) { x.fillStyle = v('--text'); x.font = '600 36px ' + F; wrapText(x, sc + '.', P, H - 120, W - 2 * P, 44); }
-    x.fillStyle = v('--muted'); x.font = '500 28px ' + F;
-    x.fillText('Dots: daily weigh-ins. Purple line: the trend.', P, H - 40);
+    var cv = shareCanvas(m, SHARE_STYLE);
     cv.toBlob(function (blob) {
       if (!blob) { toast('Couldn’t make the image', 'err'); return; }
       var file = new File([blob], 'terrapin-trend.png', { type: 'image/png' });
@@ -1362,6 +1381,118 @@
       }
     }, 'image/png');
   }
+  function shareCanvas(m, style) {
+    var cs = getComputedStyle(document.documentElement);
+    function v(n) { return cs.getPropertyValue(n).trim(); }
+    var W = 1080, H = 1350, P = 90, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    var x = cv.getContext('2d'), F = "'Mona Sans', system-ui, sans-serif", FD = "'Hubot Sans', 'Mona Sans', system-ui, sans-serif";
+    x.fillStyle = v('--bg'); x.fillRect(0, 0, W, H);
+    // the mark, drawn on its own canvas so the eye and waves are real cut-outs
+    var FSZ = 48, mh = FSZ * 0.729 * 1.06, k = mh / T_VB[3], mw = T_VB[2] * k, base = P + 50;
+    var tc = document.createElement('canvas'); tc.width = Math.ceil(mw); tc.height = Math.ceil(mh);
+    var tx = tc.getContext('2d'); tx.scale(k, k); tx.translate(-T_VB[0], -T_VB[1]);
+    tx.fillStyle = v('--accent'); tx.fill(new Path2D(T_BODY));
+    tx.globalCompositeOperation = 'destination-out'; tx.fill(new Path2D(T_CUT));
+    tx.beginPath(); tx.arc(T_EYE[0], T_EYE[1], T_EYE[2], 0, Math.PI * 2); tx.fill();
+    x.drawImage(tc, P, base - mh + FSZ * 0.02);
+    x.textBaseline = 'alphabetic';
+    x.fillStyle = v('--text'); x.font = '700 ' + FSZ + 'px ' + FD; x.fillText('Terrapin', P + mw + FSZ * 0.33, base);
+
+    // the story: the whole journey so far (up to six months)
+    var p = S.profile, dir = p.goal === 'lose' ? -1 : p.goal === 'gain' ? 1 : 0, sr = m.sr;
+    var x0 = Math.max(m.first, m.today - 182), pts = sr.filter(function (q) { return q.n >= x0; });
+    var start = pts[0], now = m.now, ch = now - start.t, days = m.today - start.n, weeks = Math.round(days / 7);
+    var who = p.name ? p.name + '’s' : 'My', span = fmtDay(start.d) + ' – ' + fmtDate(todayISO());
+    var sign = Math.abs(ch) < 0.05 ? '' : ch > 0 ? '+' : '−';
+    var period = days < 14 ? days + ' days' : weeks + ' weeks';
+    var goal = dir && p.target != null ? p.target : null, band = mBand(p);
+    var wc = m.weekChange;
+    function big(txt, unit, y, size) {
+      x.fillStyle = v('--text'); x.font = '700 ' + size + 'px ' + FD; x.fillText(txt, P - 4, y);
+      var w = x.measureText(txt).width; x.fillStyle = v('--muted'); x.font = '500 ' + Math.round(size * 0.36) + 'px ' + F; x.fillText(unit, P + w + 12, y);
+    }
+    function label(txt, y, size, col, weight) { x.fillStyle = v(col || '--muted'); x.font = (weight || 500) + ' ' + (size || 36) + 'px ' + F; x.fillText(txt, P, y); }
+    var num = function (kg) { return fmtW(kg).replace(/ (kg|lb)$/, ''); }, uName = units() === 'kg' ? 'kg' : 'lb';
+    var chY, chH, after;
+    if (style === 'a') { // A · The change leads
+      label(who + ' weight trend · ' + span, 270, 36);
+      big(sign + fmtDelta(ch).replace(/ (kg|lb)$/, ''), uName + ' in ' + period, 420, 150);
+      label(fmtW(start.t) + ' → ' + fmtW(now) + (goal != null ? ' · goal ' + fmtW(goal).replace('.0 ', ' ').replace(/\.0$/, '') : band ? ' · range ' + fmtW(p.target).replace('.0 ', ' ').replace(/\.0$/, '') + ' ' + tolTxt(p.tol || 1) : ''), 486, 40, '--soft', 600);
+      chY = 560; chH = 470;
+    } else if (style === 'b') { // B · Today's trend leads, the change underneath
+      label(who + ' weight trend · ' + fmtDate(todayISO()), 270, 36);
+      big(num(now), uName, 420, 150);
+      label((sign ? sign + fmtDelta(ch) : 'No change') + ' since ' + fmtDay(start.d) + (goal != null ? ' · goal ' + fmtW(goal).replace('.0 ', ' ').replace(/\.0$/, '') : wc != null ? ' · ' + (Math.abs(wc) < 0.05 ? 'steady' : (wc > 0 ? '+' : '−') + fmtDelta(wc)) + ' this week' : ''), 486, 40, '--soft', 600);
+      chY = 560; chH = 470;
+    } else { // C · The journey: start, now and goal on one line
+      label(who + ' weight trend · ' + span, 270, 36);
+      if (goal != null) {
+        var done = Math.max(0, Math.min(1, (now - start.t) / (goal - start.t)));
+        big(Math.round(done * 100) + '%', 'of the way to ' + fmtW(goal).replace('.0 ', ' ').replace(/\.0$/, ''), 420, 150);
+        var by = 470, bx0 = P, bx1 = W - P;
+        x.fillStyle = v('--raised'); roundRect(x, bx0, by, bx1 - bx0, 18, 9); x.fill();
+        x.fillStyle = v('--accent'); roundRect(x, bx0, by, Math.max(18, (bx1 - bx0) * done), 18, 9); x.fill();
+        x.font = '600 30px ' + F; x.fillStyle = v('--muted'); x.textAlign = 'left'; x.fillText('Start ' + fmtW(start.t), bx0, by + 60);
+        x.textAlign = 'right'; x.fillText('Goal ' + fmtW(goal).replace('.0 ', ' ').replace(/\.0$/, ''), bx1, by + 60); x.textAlign = 'left';
+        chY = 600; chH = 430;
+      } else {
+        big(sign + fmtDelta(ch).replace(/ (kg|lb)$/, ''), uName + ' in ' + period, 420, 150);
+        label(fmtW(start.t) + ' → ' + fmtW(now), 486, 40, '--soft', 600);
+        chY = 560; chH = 470;
+      }
+    }
+
+    // ---- the chart: tight to the data, with its own labels so it means something on its own ----
+    var CX = P, CW = W - 2 * P, FS = 30, PB = 56, ys = [];
+    pts.forEach(function (q) { ys.push(dispNum(q.kg), dispNum(q.t)); });
+    var lo = Math.min.apply(null, ys), hi = Math.max.apply(null, ys);
+    // like the app: the goal is drawn only when it's close; a faraway one is named under the headline instead
+    var showGoal = goal != null && style !== 'c' && (dispNum(goal) > hi ? dispNum(goal) - hi : dispNum(goal) < lo ? lo - dispNum(goal) : 0) <= Math.max((hi - lo) * 0.5, units() === 'kg' ? 0.5 : 1);
+    if (showGoal) { lo = Math.min(lo, dispNum(goal)); hi = Math.max(hi, dispNum(goal)); }
+    if (band) { lo = Math.min(lo, dispNum(band[0])); hi = Math.max(hi, dispNum(band[1])); }
+    var need = units() === 'kg' ? 1.5 : 3.3; if (hi - lo < need) { var mid = (hi + lo) / 2; lo = mid - need / 2; hi = mid + need / 2; }
+    var top = FS + 30, bot = 20, inner = chH - PB - top - bot, kk = (hi - lo) / inner; hi += top * kk; lo -= bot * kk;
+    function X(n) { return CX + (n - x0) / Math.max(1, m.today - x0) * CW; }
+    function Y(val) { return chY + (hi - val) / (hi - lo) * (chH - PB); }
+    x.lineJoin = 'round'; x.lineCap = 'round';
+    if (band) { x.fillStyle = v('--band'); x.globalAlpha = 0.6; x.fillRect(CX, Y(dispNum(band[1])), CW, Y(dispNum(band[0])) - Y(dispNum(band[1]))); x.globalAlpha = 1; }
+    x.strokeStyle = v('--line'); x.lineWidth = 2; x.beginPath(); x.moveTo(CX, chY + chH - PB); x.lineTo(CX + CW, chY + chH - PB); x.stroke();
+    // dates along the bottom
+    x.fillStyle = v('--muted'); x.font = '500 ' + FS + 'px ' + F; var lastR = -1e9;
+    xTicks(x0, m.today, 'all').forEach(function (tk) {
+      var lx = X(tk.n), w = x.measureText(tk.label).width, l = Math.max(CX, Math.min(CX + CW - w, lx - w / 2));
+      if (l < lastR + 24) return; lastR = l + w; x.fillText(tk.label, l, chY + chH - 14);
+    });
+    if (showGoal) { // the goal as a dashed line with its label
+      var gy = Y(dispNum(goal)); x.strokeStyle = v('--accent'); x.globalAlpha = 0.6; x.lineWidth = 3; x.setLineDash([12, 10]);
+      x.beginPath(); x.moveTo(CX, gy); x.lineTo(CX + CW, gy); x.stroke(); x.setLineDash([]); x.globalAlpha = 1;
+      x.fillStyle = v('--accent'); x.font = '600 ' + FS + 'px ' + F; x.fillText('Goal ' + fmtW(goal).replace('.0 ', ' ').replace(/\.0$/, ''), CX, gy + (gy < chY + 60 ? FS + 12 : -12));
+    }
+    // area under the trend
+    var grad = x.createLinearGradient(0, chY, 0, chY + chH - PB); grad.addColorStop(0, v('--accent')); grad.addColorStop(1, v('--bg'));
+    x.globalAlpha = 0.16; x.fillStyle = grad; x.beginPath(); pts.forEach(function (q, i) { i ? x.lineTo(X(q.n), Y(dispNum(q.t))) : x.moveTo(X(q.n), Y(dispNum(q.t))); });
+    x.lineTo(X(pts[pts.length - 1].n), chY + chH - PB); x.lineTo(X(pts[0].n), chY + chH - PB); x.closePath(); x.fill(); x.globalAlpha = 1;
+    x.fillStyle = v('--daily'); pts.forEach(function (q) { x.beginPath(); x.arc(X(q.n), Y(dispNum(q.kg)), 6.5, 0, Math.PI * 2); x.fill(); });
+    x.strokeStyle = v('--accent'); x.lineWidth = 8; x.beginPath(); pts.forEach(function (q, i) { i ? x.lineTo(X(q.n), Y(dispNum(q.t))) : x.moveTo(X(q.n), Y(dispNum(q.t))); }); x.stroke();
+    // start and today, labelled on the line
+    var sx = X(start.n), sy = Y(dispNum(start.t)), ex = X(pts[pts.length - 1].n), ey = Y(dispNum(now));
+    [[sx, sy], [ex, ey]].forEach(function (d, i) { x.fillStyle = v('--bg'); x.beginPath(); x.arc(d[0], d[1], 15, 0, Math.PI * 2); x.fill(); x.fillStyle = v('--accent'); x.beginPath(); x.arc(d[0], d[1], i ? 12 : 9, 0, Math.PI * 2); x.fill(); });
+    x.font = '700 ' + FS + 'px ' + F; x.fillStyle = v('--text'); x.strokeStyle = v('--bg'); x.lineWidth = 10; x.lineJoin = 'round';
+    var halo = function (t, a, b) { x.strokeText(t, a, b); x.fillText(t, a, b); }; // a halo in the background colour keeps labels clear of the dots
+    var up = ch >= 0; // put labels where the line isn't: below the start and above today when rising, the other way when falling
+    halo(fmtW(start.t), sx, sy + (up ? FS + 26 : -24));
+    x.textAlign = 'right'; halo(fmtW(now), ex, ey + (up ? -26 : FS + 26)); x.textAlign = 'left';
+    // key and footer
+    var ky = chY + chH + 52; x.font = '500 28px ' + F; x.fillStyle = v('--daily'); x.beginPath(); x.arc(P + 8, ky - 9, 7, 0, Math.PI * 2); x.fill();
+    x.fillStyle = v('--muted'); x.fillText('Daily weigh-ins', P + 26, ky);
+    var kx = P + 26 + x.measureText('Daily weigh-ins').width + 40; x.strokeStyle = v('--accent'); x.lineWidth = 6; x.beginPath(); x.moveTo(kx, ky - 9); x.lineTo(kx + 36, ky - 9); x.stroke();
+    x.fillText('Trend: the smoothed average', kx + 50, ky);
+    if (band) { var rx = kx + 50 + x.measureText('Trend: the smoothed average').width + 40; x.fillStyle = v('--band'); x.fillRect(rx, ky - 20, 36, 22); x.fillStyle = v('--muted'); x.fillText('Range', rx + 50, ky); }
+    var sc = shareComparison(m);
+    if (sc) { x.fillStyle = v('--text'); x.font = '600 36px ' + F; wrapText(x, sc + '.', P, H - 86, W - 2 * P, 44); }
+    return cv;
+  }
+  if (/sharetest/.test(location.search)) window.__share = function (style) { return shareCanvas(model(), style).toDataURL('image/png'); }; // mockups only
   function wrapText(x, text, X0, Y0, maxW, lh) {
     var words = text.split(' '), line = '', lines = [];
     words.forEach(function (w) { var t2 = line ? line + ' ' + w : w; if (x.measureText(t2).width > maxW && line) { lines.push(line); line = w; } else line = t2; });
