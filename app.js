@@ -4,7 +4,7 @@
   'use strict';
 
   var KEY = 'purpleturtle.v1'; // kept from the app's old name so existing weigh-ins carry over
-  var VERSION = '2.19';
+  var VERSION = '2.20';
   var LB = 0.45359237;          // kg per lb
   var KCAL_PER_KG = 7700;       // approx. energy in 1 kg of body-weight change
   var ALPHA = 0.1;
@@ -1321,6 +1321,8 @@
       '<div class="field"><span class="lbl">Units</span>' + seg('units', [['kg', 'kg'], ['st', 'st &amp; lb'], ['lb', 'lb']], p.units, true) + '</div></section>';
     h += '<section class="card"><h2 class="section-title">Gym</h2><div class="group"><div class="lrow"><span class="lbl">Include Gym Tracker</span>' + seg('gym', [['0', 'Off'], ['1', 'On']], S.gym ? '1' : '0') + '</div>' +
       '<p class="hint">Adds a Gym button next to settings for logging workouts. Turning it off hides it but keeps anything you’ve logged.</p></div>' +
+      (S.gym ? '<div class="group"><div class="lrow"><span class="lbl">Count bodyweight exercises</span>' + seg('gymBody', [['0', 'Off'], ['1', 'On']], S.gymBody ? '1' : '0') + '</div>' +
+        '<p class="hint">Adds your bodyweight × reps for pull-ups and other bodyweight exercises to weight lifted and milestones, using your trend weight that day. Band help can’t be measured, so banded sets count as full bodyweight.</p></div>' : '') +
       (S.gym ? '<div class="group">' + gymFileBtn('Import workouts', 'btn secondary') + '<p class="hint">' + (hasWorkouts() ? S.training.workouts.length + ' workouts so far. ' : '') + 'Add sessions from Gym Log or a workout history file. Sessions you already have are skipped.</p></div>' : '') + '</section>';
     h += '<section class="card"><h2 class="section-title">Goal</h2>' + seg('goal', [['lose', 'Lose'], ['maintain', 'Maintain'], ['gain', 'Gain'], ['track', 'Track']], p.goal, true);
     if (p.goal === 'maintain') h += maintainFields('s-goal', 'settings', p.target, p.tol || 1, 'tol', true);
@@ -1379,9 +1381,37 @@
   function hasWorkouts() { return !!(S.training && S.training.workouts.length); }
   function wKey(w) { return w.date + '|' + (w.label || w.id); }
   function exMap(T) { var m = {}; (T || training()).exercises.forEach(function (e) { m[e.id] = e; }); return m; }
-  function setKg(x, s) { return x && s.w > 0 && x.hold !== 'body' ? s.w * s.r * (x.hold === 'pair' ? 2 : 1) * (x.perSide ? 2 : 1) : 0; }
-  function entryKg(e, EX) { return e.sets.reduce(function (a, s) { return a + setKg(EX[e.ex], s); }, 0); }
-  function sessKg(w, EX) { return w.entries.reduce(function (a, e) { return a + entryKg(e, EX); }, 0); }
+  // Weight moved in a set. Bodyweight exercises count only when the setting is on and the day's bodyweight is known.
+  function setKg(x, s, bw) {
+    if (!x) return 0;
+    if (x.hold === 'body') return S.gymBody && bw ? (bw + (s.w > 0 ? s.w : 0)) * s.r * (x.perSide ? 2 : 1) : 0;
+    return s.w > 0 ? s.w * s.r * (x.hold === 'pair' ? 2 : 1) * (x.perSide ? 2 : 1) : 0;
+  }
+  function entryKg(e, EX, bw) { return e.sets.reduce(function (a, s) { return a + setKg(EX[e.ex], s, bw); }, 0); }
+  function sessKg(w, EX) { var bw = bodyFor(w.date); return w.entries.reduce(function (a, e) { return a + entryKg(e, EX, bw); }, 0); }
+  // Your bodyweight on a day: the trend (not that morning's reading), from a weigh-in within a week of it
+  var bwMemo = { key: null, sr: [] };
+  function bwSeries() {
+    var key = S.weights.length + ':' + S.weights.reduce(function (a, w) { return a + w.kg; }, 0).toFixed(2);
+    if (bwMemo.key !== key) bwMemo = { key: key, sr: S.weights.length ? series() : [] };
+    return bwMemo.sr;
+  }
+  function bwOn(iso) {
+    var sr = bwSeries(); if (!sr.length) return null;
+    var day = dn(iso), prev = null, next = null;
+    for (var i = 0; i < sr.length; i++) { if (sr[i].n <= day) prev = sr[i]; else { next = sr[i]; break; } }
+    if (prev && day - prev.n <= 7) return prev.t;
+    if (next && next.n - day <= 7) return next.t;
+    return null;
+  }
+  function bodyFor(iso) { return S.gymBody ? bwOn(iso) : null; }
+  // The big three, for bodyweight milestones and multiples (by exercise id; an exercise can also carry big: 'squat' etc.)
+  var BIG = { squat: 'Squat', bench: 'Bench press', deadlift: 'Deadlift' };
+  function bigOf(id, x) { return BIG[id] ? id : x && BIG[x.big] ? x.big : null; }
+  var BW_STEPS = [0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3];
+  function bwStep(k) { return { 0.5: '½×', 0.75: '¾×', 1: '1×', 1.25: '1¼×', 1.5: '1½×', 2: '2×', 2.5: '2½×', 3: '3×' }[k]; }
+  function bwTitle(k, big) { var n = BIG[big].toLowerCase(); return k === 1 ? 'Bodyweight ' + n : bwStep(k) + ' bodyweight ' + n; }
+  function x2(v) { return (Math.round(v * 100) / 100).toFixed(2) + '×'; }
   function sessSets(w) { return w.entries.reduce(function (a, e) { return a + e.sets.length; }, 0); }
   function fmtT(kg) { return (kg / 1000).toFixed(1) + ' t'; }
   function fmtKgInt(kg) { return Math.round(kg).toLocaleString('en-GB') + ' kg'; }
@@ -1597,15 +1627,22 @@
   // Everything the Gym page shows, worked out from the history in one pass (oldest first)
   function gymStats() {
     var T = training(), EX = exMap(T), ws = T.workouts.slice().sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : (a.start || '') < (b.start || '') ? -1 : 1; });
-    var st = { total: 0, bestRep: null, bestSet: null, bestSess: null, unlock: {}, unlockBy: {}, series: {}, rec: {}, pr: {}, prCount: {}, weeks: {}, last: ws.length ? ws[ws.length - 1] : null, ws: ws, EX: EX };
+    var st = { total: 0, bestRep: null, bestSet: null, bestSess: null, unlock: {}, unlockBy: {}, bw: {}, bwMs: {}, series: {}, rec: {}, pr: {}, prCount: {}, weeks: {}, last: ws.length ? ws[ws.length - 1] : null, ws: ws, EX: EX };
     var run = {};
     ws.forEach(function (w) {
-      var kg = 0, prs = {};
+      var kg = 0, prs = {}, bwW = bwOn(w.date), bwC = S.gymBody ? bwW : null;
+      st.bw[w.id] = bwW;
       w.entries.forEach(function (e, ei) {
         var x = EX[e.ex]; if (!x) return;
+        var big = bigOf(e.ex, x);
         var bestE = null, bestS = null, cur = run[e.ex] || 0; // a PR has to beat everything before it, including earlier sets today
         e.sets.forEach(function (s, si) {
-          var k = setKg(x, s); kg += k;
+          var k = setKg(x, s, bwC); kg += k;
+          if (big && bwW && s.w > 0 && s.r > 0 && !w.partial) { // bodyweight milestones: the weight on the bar, against your trend that day
+            var ratio = s.w / bwW, bm = st.bwMs[big] = st.bwMs[big] || { best: null, unlock: {} };
+            if (!bm.best || ratio > bm.best.ratio) bm.best = { ratio: ratio, w: w, s: s, bw: bwW };
+            BW_STEPS.forEach(function (k2) { if (ratio >= k2 - 1e-9 && !bm.unlock[k2]) bm.unlock[k2] = { w: w, s: s, bw: bwW }; });
+          }
           if (k && (!st.bestSet || k > st.bestSet.kg)) st.bestSet = { kg: k, w: w, ex: e.ex, s: s };
           var rk = repKg(x, s); if (rk && (!st.bestRep || rk > st.bestRep.kg)) st.bestRep = { kg: rk, w: w, ex: e.ex, s: s };
           var v = x.hold === 'body' ? null : e1(s.w, s.r);
@@ -1615,12 +1652,12 @@
             if (bestE == null || v > bestE) { bestE = v; bestS = s; }
           }
           // records: best e1RM; bodyweight by most reps; otherwise heaviest weight, then reps
-          var r = st.rec[e.ex], cand = { v: v, s: s, w: w };
+          var r = st.rec[e.ex], cand = { v: v, s: s, w: w, bw: bwW };
           var better = !r ? true : v != null ? (r.v == null || v > r.v + 1e-9) : r.v != null ? false : x.hold === 'body' ? s.r > r.s.r : (s.w > r.s.w || (s.w === r.s.w && s.r > r.s.r));
           if (better) st.rec[e.ex] = cand;
         });
         if (bestE != null) {
-          (st.series[e.ex] = st.series[e.ex] || []).push({ d: w.date, v: bestE, s: bestS, w: w, pr: !run[e.ex] || bestE > run[e.ex] + 1e-9 });
+          (st.series[e.ex] = st.series[e.ex] || []).push({ d: w.date, v: bestE, s: bestS, w: w, bw: bwW, pr: !run[e.ex] || bestE > run[e.ex] + 1e-9 });
           run[e.ex] = Math.max(run[e.ex] || 0, bestE);
         }
       });
@@ -1652,7 +1689,8 @@
     var t = msTrack(null, st.total), p = t.passed, n = t.next;
     var h = '<div class="ghero"><span class="eyebrow">Lifted, all time</span><span class="ghero-num num">' + f1(st.total) + '<span class="u">tonnes</span></span>';
     var say = (p ? 'More than ' + msName(p[0]) + '.' : '') + (n ? ' Next up: ' + msName(n[0]) + '.' : ' You’ve lifted more than everything on the list.');
-    h += '<p class="ghero-say">' + esc(say.trim()) + '</p>';
+    var me = bwNow(), times = me ? Math.round(st.total * 1000 / me) : 0;
+    h += '<p class="ghero-say">' + (times >= 2 ? 'About <b>' + times.toLocaleString('en-GB') + ' of you</b>. ' : '') + esc(say.trim()) + '</p>';
     if (n) h += progressBar(st.total, p ? p[2] : 0, n[2]) + '<div class="pnext"><span class="num">' + (p ? fmtMass(p[2]) : '0') + '</span><span><b class="num">' + fmtMass(n[2] - st.total) + ' to go</b> · <span class="num">' + fmtMass(n[2]) + '</span></span></div>';
     return h + '</div>';
   }
@@ -1675,32 +1713,40 @@
     var last = function (id) { return st.series[id][st.series[id].length - 1].d; };
     return o.reduce(function (a, id) { var la = st.series[a].length, li = st.series[id].length; return li > la || (li === la && last(id) > last(a)) ? id : a; }, o[0]);
   }
-  function strengthChart(pts) {
-    var W = 326, H = 170, PL = 6, PR = 34, PT = 22, PB = 24, FS = 12;
+  function strengthChart(pts, rel) {
+    var W = 326, H = 170, PL = 6, PR = 34, PT = 22, PB = 24, FS = 12, fmtV = rel ? function (v) { return numFmt(v) + '×'; } : numFmt;
     var x0 = dn(pts[0].d), x1 = dn(pts[pts.length - 1].d), single = x1 === x0;
     var vs = pts.map(function (p) { return p.v; }), lo = Math.min.apply(null, vs), hi = Math.max.apply(null, vs);
-    var span = Math.max(hi - lo, 4), step = [1, 2, 2.5, 5, 10, 20, 25, 50, 100].filter(function (s) { return span * 1.4 / s <= 4; })[0] || 200;
+    var span = Math.max(hi - lo, rel ? 0.1 : 4), step = (rel ? [0.05, 0.1, 0.25, 0.5, 1] : [1, 2, 2.5, 5, 10, 20, 25, 50, 100]).filter(function (s) { return span * 1.4 / s <= 4; })[0] || (rel ? 2 : 200);
     lo = Math.floor((lo - span * 0.2) / step) * step; hi = Math.ceil((hi + span * 0.2) / step) * step; if (lo < 0) lo = 0;
     var X = function (d) { return single ? (PL + W - PR) / 2 : PL + (dn(d) - x0) / (x1 - x0) * (W - PL - PR); };
     var Y = function (v) { return PT + (hi - v) / (hi - lo) * (H - PT - PB); };
     var s = '<svg class="gchart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Estimated one-rep max over time, from ' + f1(pts[0].v) + ' to ' + f1(pts[pts.length - 1].v) + ' kg">';
-    for (var v = lo; v <= hi + 1e-9; v += step) s += '<line x1="0" x2="' + (W - PR + 6) + '" y1="' + Y(v).toFixed(1) + '" y2="' + Y(v).toFixed(1) + '" class="grid"/><text x="' + W + '" y="' + (Y(v) + 4).toFixed(1) + '" text-anchor="end" class="ax">' + numFmt(v) + '</text>';
+    for (var v = lo; v <= hi + 1e-9; v += step) s += '<line x1="0" x2="' + (W - PR + 6) + '" y1="' + Y(v).toFixed(1) + '" y2="' + Y(v).toFixed(1) + '" class="grid"/><text x="' + W + '" y="' + (Y(v) + 4).toFixed(1) + '" text-anchor="end" class="ax">' + fmtV(Math.round(v * 100) / 100) + '</text>';
+    if (rel && lo < 1 && hi > 1) s += '<line x1="0" x2="' + (W - PR + 6) + '" y1="' + Y(1).toFixed(1) + '" y2="' + Y(1).toFixed(1) + '" class="bwline"/><text x="4" y="' + (Y(1) - 5).toFixed(1) + '" class="ax">Your bodyweight</text>';
     s += '<text x="' + X(pts[0].d).toFixed(1) + '" y="' + (H - 6) + '" class="ax"' + (single ? ' text-anchor="middle"' : '') + '>' + fmtShort(pts[0].d) + '</text>';
     if (!single) s += '<text x="' + X(pts[pts.length - 1].d).toFixed(1) + '" y="' + (H - 6) + '" text-anchor="end" class="ax">' + fmtShort(pts[pts.length - 1].d) + '</text>';
     if (pts.length > 1) s += '<path d="' + pts.map(function (p, i) { return (i ? 'L' : 'M') + X(p.d).toFixed(1) + ' ' + Y(p.v).toFixed(1); }).join('') + '" class="gline"/>';
     pts.forEach(function (p) { s += '<circle cx="' + X(p.d).toFixed(1) + '" cy="' + Y(p.v).toFixed(1) + '" r="' + (p.pr ? 5 : 4) + '" class="' + (p.pr ? 'dot pr' : 'dot') + '"/>'; });
     var L = pts[pts.length - 1], lx = X(L.d), anchor = single ? 'middle' : 'end';
-    s += '<text x="' + (single ? lx : lx - 8).toFixed(1) + '" y="' + (Y(L.v) - 11).toFixed(1) + '" text-anchor="' + anchor + '" class="lab" style="font-size:' + (FS + 1) + 'px">' + f1(L.v) + ' kg</text>';
+    s += '<text x="' + (single ? lx : lx - 8).toFixed(1) + '" y="' + (Y(L.v) - 11).toFixed(1) + '" text-anchor="' + anchor + '" class="lab" style="font-size:' + (FS + 1) + 'px">' + (rel ? x2(L.v) : f1(L.v) + ' kg') + '</text>';
     return s + '</svg>';
   }
   function strengthCard(st) {
     var id = strengthEx(st); if (!id) return '';
-    var x = st.EX[id], pts = st.series[id], best = pts.reduce(function (a, p) { return p.v > a.v ? p : a; }), first = pts[0];
-    var ch = best.v - first.v;
-    var h = '<section class="card"><div class="mhead"><button type="button" class="pick" data-act="pickEx" aria-label="Exercise: ' + esc(x.name) + '. Change"><span>' + esc(x.name) + '</span>' + I.down + '</button><span class="hint">' + pts.length + (pts.length === 1 ? ' session' : ' sessions') + '</span></div>';
-    h += '<div class="gstat"><div class="gstat-line"><b class="num">' + f1(best.v) + '</b><span class="u">kg e1RM' + (x.hold === 'pair' ? ', each' : '') + '</span>' + (pts.length > 1 && ch > 0.05 ? '<span class="up num">↑ ' + f1(ch) + ' kg since ' + fmtShort(first.d) + '</span>' : '') + '</div>' +
-      '<p class="hint">Best set ' + numFmt(best.s.w) + ' kg × ' + best.s.r + ' on ' + fmtDay(best.d, true) + (best.w.label ? ' (' + esc(best.w.label) + ')' : '') + '</p></div>';
-    h += strengthChart(pts) + '<p class="hint gnote">Estimated one-rep max: what your best set says you could lift once. Filled dots are personal records.</p></section>';
+    var x = st.EX[id], all = st.series[id];
+    var canBw = x.hold === 'barbell' && all.some(function (p) { return p.bw; }), bw = canBw && S.ui.strUnit === 'bw';
+    var pts = all;
+    if (bw) { var run = 0; pts = all.filter(function (p) { return p.bw; }).map(function (p) { var v = p.v / p.bw, pr = v > run + 1e-9; if (pr) run = v; return { d: p.d, v: v, kg: p.v, s: p.s, w: p.w, bw: p.bw, pr: pr }; }); }
+    var best = pts.reduce(function (a, p) { return p.v > a.v ? p : a; }), first = pts[0], ch = best.v - first.v;
+    var h = '<section class="card"><div class="mhead"><button type="button" class="pick" data-act="pickEx" aria-label="Exercise: ' + esc(x.name) + '. Change"><span>' + esc(x.name) + '</span>' + I.down + '</button>' +
+      (canBw ? '<div class="unitsw" role="group" aria-label="Units"><button type="button" class="' + (bw ? '' : 'on') + '" aria-pressed="' + !bw + '" data-act="strUnit" data-v="kg">kg</button><button type="button" class="' + (bw ? 'on' : '') + '" aria-pressed="' + bw + '" data-act="strUnit" data-v="bw">× body</button></div>' : '<span class="hint">' + pts.length + (pts.length === 1 ? ' session' : ' sessions') + '</span>') + '</div>';
+    if (bw) h += '<div class="gstat"><div class="gstat-line"><b class="num">' + x2(best.v) + '</b><span class="u">bodyweight, e1RM</span>' + (pts.length > 1 && ch > 0.005 ? '<span class="up num">↑ ' + x2(ch) + ' since ' + fmtShort(first.d) + '</span>' : '') + '</div>' +
+      '<p class="hint">' + f1(best.kg) + ' kg at a bodyweight of ' + f1(best.bw) + ' kg, ' + fmtDay(best.d, true) + (best.w.label ? ' (' + esc(best.w.label) + ')' : '') + '</p></div>' +
+      strengthChart(pts, true) + '<p class="hint gnote">Your e1RM divided by your trend weight on the day. While you’re gaining weight on purpose, this can stay flat even as the kilos go up.</p></section>';
+    else h += '<div class="gstat"><div class="gstat-line"><b class="num">' + f1(best.v) + '</b><span class="u">kg e1RM' + (x.hold === 'pair' ? ', each' : '') + '</span>' + (pts.length > 1 && ch > 0.05 ? '<span class="up num">↑ ' + f1(ch) + ' kg since ' + fmtShort(first.d) + '</span>' : '') + '</div>' +
+      '<p class="hint">Best set ' + numFmt(best.s.w) + ' kg × ' + best.s.r + ' on ' + fmtDay(best.d, true) + (best.w.label ? ' (' + esc(best.w.label) + ')' : '') + '</p></div>' +
+      strengthChart(pts) + '<p class="hint gnote">Estimated one-rep max: what your best set says you could lift once. Filled dots are personal records.</p></section>';
     return h;
   }
   function weekCard(st) {
@@ -1729,7 +1775,7 @@
     var lastD = st.last && st.last.date;
     function row(id) {
       var r = st.rec[id], x = st.EX[id], val, sub;
-      if (r.v != null) { val = f1(r.v) + (x.hold === 'pair' ? '<span class="each"> each</span>' : ''); sub = numFmt(r.s.w) + ' kg × ' + r.s.r; }
+      if (r.v != null) { val = f1(r.v) + (x.hold === 'pair' ? '<span class="each"> each</span>' : bigOf(id, x) && r.bw ? '<span class="each"> · ' + x2(r.v / r.bw) + '</span>' : ''); sub = numFmt(r.s.w) + ' kg × ' + r.s.r; }
       else if (x.hold === 'body') { val = r.s.r + ' reps'; sub = (r.s.w > 0 ? '+' + numFmt(r.s.w) + ' kg · ' : r.s.band ? esc(r.s.band) + ' band · ' : '') + 'best set'; }
       else { val = numFmt(r.s.w) + ' kg × ' + r.s.r; sub = 'best set'; }
       return '<div class="rec"><b>' + esc(x.name) + '</b><span class="r num">' + val + '</span><span class="hint num">' + sub + '</span><span class="hint num rd">' + fmtShort(r.w.date) + (r.w.date === lastD && st.ws.length > 1 && r.w.date !== st.ws[0].date ? '<span class="prtag">New</span>' : '') + '</span></div>';
@@ -1755,11 +1801,14 @@
   }
   function viewMilestones(st) {
     var ck = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>', lk = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="11" width="12" height="9" rx="2"/><path d="M9 11V8a3 3 0 0 1 6 0v3"/></svg>';
-    var cnt = Object.keys(st.unlock).length;
-    var h = '<header class="head"><button type="button" class="iconbtn" data-act="closeSess" aria-label="Back">' + I.back + '</button><div class="head-titles grow"><span class="eyebrow">' + cnt + ' of ' + MILESTONES.length + ' unlocked</span><h1 class="brand">Milestones</h1></div></header>';
+    var mc = msCounts(st);
+    var h = '<header class="head"><button type="button" class="iconbtn" data-act="closeSess" aria-label="Back">' + I.back + '</button><div class="head-titles grow"><span class="eyebrow">' + mc.got + ' of ' + mc.total + ' unlocked</span><h1 class="brand">Milestones</h1></div></header>';
     var groups = [['One rep', 'Rep', st.bestRep ? st.bestRep.kg / 1000 : 0, 'The heaviest thing you’ve lifted once.'], ['One set', 'Set', st.bestSet ? st.bestSet.kg / 1000 : 0, 'The weight × reps of your biggest single set.'], ['One session', 'Session', st.bestSess ? st.bestSess.kg / 1000 : 0, 'Everything you lifted in your biggest session.'], ['All time', 'All', st.total, 'Everything you’ve ever lifted.']];
-    var tab = S.ui.msTab && MS_TIERS[S.ui.msTab] ? S.ui.msTab : 'Rep';
-    h += '<div class="mtabs" role="tablist">' + groups.map(function (g) { return '<button type="button" role="tab" aria-selected="' + (g[1] === tab) + '" class="' + (g[1] === tab ? 'on' : '') + '" data-act="msTab" data-v="' + g[1] + '">' + g[0] + '</button>'; }).join('') + '</div>';
+    var tabs = [['Rep', 'Rep'], ['Set', 'Set'], ['Session', 'Session'], ['All', 'All time']];
+    if (mc.bigs.length) tabs.push(['Body', '× Body']);
+    var tab = S.ui.msTab && tabs.some(function (t) { return t[0] === S.ui.msTab; }) ? S.ui.msTab : 'Rep';
+    h += '<div class="mtabs" role="tablist">' + tabs.map(function (t) { return '<button type="button" role="tab" aria-selected="' + (t[0] === tab) + '" class="' + (t[0] === tab ? 'on' : '') + '" data-act="msTab" data-v="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div>';
+    if (tab === 'Body') return h + bodyMilestones(st, mc.bigs);
     groups.filter(function (g) { return g[1] === tab; }).forEach(function (g) {
       var ms = MILESTONES.filter(function (m) { return MS_TIERS[g[1]].indexOf(m[1]) >= 0; }), got = ms.filter(function (m) { return st.unlock[m[0]]; }).length, locked = 0;
       h += '<section class="card"><div class="mhead"><h2 class="section-title">' + g[0] + '</h2><span class="hint num">' + got + ' of ' + ms.length + '</span></div><p class="hint">' + g[3] + ' Yours: ' + fmtMass(g[2]) + '.</p><div class="mlist">';
@@ -1791,7 +1840,7 @@
       w.entries.forEach(function (e, ei) {
         if (exf && e.ex !== exf) return; var x = EX[e.ex]; if (!x) return; var ek = 0;
         e.sets.forEach(function (s, si) {
-          var k = setKg(x, s), rk = repKg(x, s); ek += k; r.sets++; r.reps += s.r; any = true; if (prs[ei + '-' + si]) r.prs++;
+          var k = setKg(x, s, bodyFor(w.date)), rk = repKg(x, s); ek += k; r.sets++; r.reps += s.r; any = true; if (prs[ei + '-' + si]) r.prs++;
           if (rk && (!r.rep || rk > r.rep.v)) r.rep = { v: rk, w: w, e: e, s: s };
           if (k && (!r.set || k > r.set.v)) r.set = { v: k, w: w, e: e, s: s };
         });
@@ -1851,7 +1900,38 @@
     h += '<div class="counts"><div><span>Sessions</span><b class="num">' + r.n + '</b></div><div><span>Sets</span><b class="num">' + r.sets + '</b></div><div><span>Reps</span><b class="num">' + r.reps.toLocaleString('en-GB') + '</b></div><div><span>PRs</span><b class="num">' + r.prs + '</b></div></div>';
     return h + msLink(st) + '</section>';
   }
-  function msLink(st) { return '<button type="button" class="msbtn" data-act="openMs"><span>Milestones</span><span class="hint num">' + Object.keys(st.unlock).length + ' of ' + MILESTONES.length + ' unlocked</span>' + I.fwd + '</button>'; }
+  function msLink(st) { var mc = msCounts(st); return '<button type="button" class="msbtn" data-act="openMs"><span>Milestones</span><span class="hint num">' + mc.got + ' of ' + mc.total + ' unlocked</span>' + I.fwd + '</button>'; }
+  function msCounts(st) {
+    var bigs = Object.keys(BIG).filter(function (b) { return Object.keys(st.EX).some(function (id) { return bigOf(id, st.EX[id]) === b; }); });
+    var got = Object.keys(st.unlock).length;
+    bigs.forEach(function (b) { if (st.bwMs[b]) got += Object.keys(st.bwMs[b].unlock).length; });
+    return { got: got, total: MILESTONES.length + bigs.length * BW_STEPS.length, bigs: bigs };
+  }
+  function bwNow() { var sr = bwSeries(); return sr.length ? sr[sr.length - 1].t : null; }
+  function bodyMilestones(st, bigs) {
+    var now = bwNow(), ck = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>', lk = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="11" width="12" height="9" rx="2"/><path d="M9 11V8a3 3 0 0 1 6 0v3"/></svg>';
+    var h = '<p class="hint page-note">The weight on the bar for at least one rep, against your trend weight that day. Targets rise as you gain weight.</p>';
+    if (now == null) return h + '<section class="card"><p>Weigh in on the Weight page to unlock these.</p></section>';
+    bigs.forEach(function (b) {
+      var bm = st.bwMs[b] || { best: null, unlock: {} }, got = Object.keys(bm.unlock).length, pos = function (v) { return Math.min(100, v / 3 * 100); };
+      h += '<section class="card"><div class="mhead"><h2 class="section-title">' + BIG[b] + '</h2><span class="hint num">' + got + ' of ' + BW_STEPS.length + '</span></div>';
+      if (bm.best) h += '<div class="liftbar"><p class="hint">Heaviest ' + BIG[b].toLowerCase() + ': <b class="num">' + numFmt(bm.best.s.w) + ' kg</b> = <b class="num">' + x2(bm.best.ratio) + '</b> your bodyweight (' + f1(bm.best.bw) + ' kg, ' + fmtShort(bm.best.w.date) + ')</p>' +
+        '<div class="track" aria-hidden="true"><i style="width:' + pos(bm.best.ratio).toFixed(1) + '%"></i>' + [0.5, 1, 1.5, 2, 2.5].map(function (v) { return '<s style="left:' + pos(v) + '%"></s>'; }).join('') + '</div>' +
+        '<div class="marks" aria-hidden="true">' + [0.5, 1, 1.5, 2, 2.5].map(function (v) { return '<span style="left:' + pos(v) + '%">' + v + '×</span>'; }).join('') + '</div></div>';
+      else h += '<p class="hint">No ' + BIG[b].toLowerCase() + ' with a weigh-in nearby yet.</p>';
+      h += '<div class="mlist">'; var locked = 0, best = bm.best ? bm.best.s.w : 0;
+      BW_STEPS.forEach(function (k) {
+        var u = bm.unlock[k]; if (!u && ++locked > 3) return;
+        var target = k * now, isNext = !u && locked === 1;
+        var line = u ? fmtShort(u.w.date) + (u.w.label ? ' · ' + esc(u.w.label) : '') + ' · ' + numFmt(u.s.w) + ' kg × ' + u.s.r + ' at ' + f1(u.bw) + ' kg'
+          : (isNext ? '<b>' + fmtMass(Math.max(0, target - best) / 1000) + ' to go</b> · ' + f1(target) + ' kg at today’s weight' : fmtMass(Math.max(0, target - best) / 1000) + ' to go');
+        h += '<div class="mrow' + (u ? '' : ' off') + (isNext ? ' nextup2' : '') + '"><span class="mtick">' + (u ? ck : lk) + '</span><span class="mtx"><b>' + bwStep(k) + ' bodyweight</b><span>' + line + '</span></span><span class="mw num">' + Math.round(u ? k * u.bw : target) + ' kg</span></div>';
+      });
+      var left = BW_STEPS.length - got - 3; if (left > 0) h += '<p class="hint mmore">…and ' + left + ' more</p>';
+      h += '</div></section>';
+    });
+    return h;
+  }
   var MONTHS_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
   // A single session's own staircase, against all your sessions
   function sessionStair(w, st) {
@@ -1919,7 +1999,7 @@
     if (st && !w.partial) h += sessionStair(w, st);
     var prev = w.start || null, timed = false;
     w.entries.forEach(function (e, ei) {
-      var x = EX[e.ex] || { name: e.ex, hold: 'barbell' }, t = entryKg(e, EX);
+      var x = EX[e.ex] || { name: e.ex, hold: 'barbell' }, t = entryKg(e, EX, bodyFor(w.date));
       var how = [];
       if (e.nameAtTime && e.nameAtTime !== x.name) how.push('Logged as “' + esc(e.nameAtTime) + '”');
       if (x.hold === 'pair') how.push('Weight per dumbbell'); else if (x.hold === 'barbell' && e.bar) how.push('Includes ' + numFmt(e.bar) + ' kg bar');
@@ -2080,13 +2160,21 @@
     var v = x.hold === 'body' ? null : e1(w, r), wid = a.id, ei = a.entries.indexOf(en);
     var wIdx = 0; asWorkout(a).entries.forEach(function (e, k) { if (e.ex === en.ex && e.slot === en.slot) wIdx = k; });
     var isPr = after.pr[wid] && after.pr[wid][wIdx + '-' + si];
-    if (isPr) { var prevBest = 0; (before.series[en.ex] || []).forEach(function (p) { if (p.v > prevBest) prevBest = p.v; }); pop('pr', 'New personal record', x.name + ' ' + numFmt(w) + ' kg × ' + r, 'e1RM ' + f1(v) + ' kg, up from ' + f1(prevBest)); }
+    if (isPr) { var prevBest = 0; (before.series[en.ex] || []).forEach(function (p) { if (p.v > prevBest) prevBest = p.v; }); var bwT = x.hold === 'barbell' ? bwOn(todayISO()) : null; pop('pr', 'New personal record', x.name + ' ' + numFmt(w) + ' kg × ' + r, 'e1RM ' + f1(v) + ' kg' + (bwT ? ' · ' + x2(v / bwT) + ' bodyweight' : ', up from ' + f1(prevBest))); }
     // Milestones newly unlocked by this set
     MILESTONES.forEach(function (m) { if (after.unlock[m[0]] && !before.unlock[m[0]]) {
       var tier = m[1] === 'Rep' ? 'one rep' : m[1] === 'Set' ? 'one set' : m[1] === 'Session' ? 'this session' : 'all time';
       var nx = msTrack(MS_TIERS[msTierKey(m[1])], m[2] + 1e-9).next;
       pop('ms', 'Milestone unlocked · ' + tier, m[0], 'That’s ' + fmtMass(m[2]) + '.' + (nx ? ' Next: ' + nx[0] + '.' : ''));
     } });
+    // Bodyweight milestones newly reached
+    Object.keys(after.bwMs).forEach(function (b) {
+      var A = after.bwMs[b].unlock, B = before.bwMs[b] ? before.bwMs[b].unlock : {};
+      BW_STEPS.forEach(function (k) { if (A[k] && !B[k]) {
+        var nk = BW_STEPS[BW_STEPS.indexOf(k) + 1];
+        pop('ms', 'Milestone unlocked · × bodyweight', bwTitle(k, b), numFmt(A[k].s.w) + ' kg on the bar at ' + f1(A[k].bw) + ' kg.' + (nk ? ' Next: ' + bwStep(nk) + ', ' + f1(nk * A[k].bw) + ' kg.' : ''));
+      } });
+    });
     // Rest, then on to the next set (or the next exercise)
     var sd = en.slotDef, planned = sd ? sd.sets : 3;
     a.rest = { start: now, end: now + ((sd && sd.rest) || 90) * 1000, ei: ei, si: si };
@@ -2286,6 +2374,8 @@
         return '<button type="button" class="pickrow' + (id === cur ? ' on' : '') + '" data-pick="' + esc(id) + '"><span>' + esc(st.EX[id].name) + '</span></button>';
       }).join('') + '</div>', { list: true, onPick: function (id) { S.ui.bestEx = id || null; save(); render(); var b = document.querySelector('[data-act=bestEx]'); if (b) b.focus({ preventScroll: true }); } });
     },
+    strUnit: function (el) { S.ui.strUnit = el.dataset.v; save(); render(); var b = document.querySelector('[data-act=strUnit][data-v="' + el.dataset.v + '"]'); if (b) b.focus({ preventScroll: true }); },
+    gymBody: function (el) { S.gymBody = el.dataset.v === '1'; save(); render(); },
     msTab: function (el) { S.ui.msTab = el.dataset.v; save(); render(); var b = document.querySelector('[data-act=msTab][data-v="' + el.dataset.v + '"]'); if (b) b.focus({ preventScroll: true }); },
     openMs: function () { gymScroll = window.scrollY; gymOpen = 'milestones'; render(); window.scrollTo(0, 0); },
     recAll: function () { S.ui.recAll = !S.ui.recAll; save(); render(); },

@@ -727,3 +727,20 @@ svg { display: block; }
 .mtabs { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
 .mtabs button { flex-shrink: 0; height: 36px; padding: 0 var(--s3); border-radius: 18px; border: none; background: var(--raised); color: var(--muted); font: inherit; font-size: var(--fs-small); font-weight: 600; }
 .mtabs button.on { background: var(--tint); color: var(--tint-text); }
+
+/* ===== Gym: bodyweight ===== */
+.unitsw { display: inline-flex; background: var(--raised); border-radius: 10px; padding: 3px; }
+.unitsw button { border: none; background: transparent; color: var(--muted); font: inherit; font-size: var(--fs-small); font-weight: 600; height: 30px; padding: 0 10px; border-radius: 7px; }
+.unitsw button.on { background: var(--seg-on); color: var(--text); box-shadow: var(--seg-on-shadow); }
+.gchart .bwline { stroke: var(--muted); stroke-dasharray: 3 3; }
+.liftbar { display: flex; flex-direction: column; gap: 6px; }
+.liftbar .hint { text-box: none; line-height: 1.125rem; }
+.liftbar .hint b { color: var(--text); font-weight: 600; }
+.liftbar .track { position: relative; height: 10px; border-radius: 5px; background: var(--raised); margin-top: var(--s1); }
+.liftbar .track i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 5px; background: var(--accent); }
+.liftbar .track s { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--text); opacity: 0.45; }
+.liftbar .marks { position: relative; height: 14px; font-size: 0.6875rem; color: var(--muted); }
+.liftbar .marks span { position: absolute; transform: translateX(-50%); }
+.mrow.nextup2 { background: color-mix(in oklab, var(--accent) 9%, transparent); margin: 0 calc(-1 * var(--s3)); padding-left: var(--s3); padding-right: var(--s3); border-radius: var(--r-m); border-top-color: transparent; }
+.mrow.nextup2 .mtx span b { color: var(--text); }
+.ghero-say b { color: var(--text); font-weight: 600; }
