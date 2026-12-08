@@ -4,7 +4,7 @@
   'use strict';
 
   var KEY = 'purpleturtle.v1'; // kept from the app's old name so existing weigh-ins carry over
-  var VERSION = '2.18';
+  var VERSION = '2.19';
   var LB = 0.45359237;          // kg per lb
   var KCAL_PER_KG = 7700;       // approx. energy in 1 kg of body-weight change
   var ALPHA = 0.1;
@@ -1597,7 +1597,7 @@
   // Everything the Gym page shows, worked out from the history in one pass (oldest first)
   function gymStats() {
     var T = training(), EX = exMap(T), ws = T.workouts.slice().sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : (a.start || '') < (b.start || '') ? -1 : 1; });
-    var st = { total: 0, bestRep: null, bestSet: null, bestSess: null, unlock: {}, series: {}, rec: {}, pr: {}, prCount: {}, weeks: {}, last: ws.length ? ws[ws.length - 1] : null, ws: ws, EX: EX };
+    var st = { total: 0, bestRep: null, bestSet: null, bestSess: null, unlock: {}, unlockBy: {}, series: {}, rec: {}, pr: {}, prCount: {}, weeks: {}, last: ws.length ? ws[ws.length - 1] : null, ws: ws, EX: EX };
     var run = {};
     ws.forEach(function (w) {
       var kg = 0, prs = {};
@@ -1633,7 +1633,7 @@
       MILESTONES.forEach(function (m) {
         if (st.unlock[m[0]]) return;
         var v = m[1] === 'Rep' ? vals.Rep : m[1] === 'Set' ? vals.Set : m[1] === 'Session' ? vals.Session : st.total;
-        if (v >= m[2]) st.unlock[m[0]] = w.date;
+        if (v >= m[2]) { st.unlock[m[0]] = w.date; st.unlockBy[m[0]] = m[1] === 'Rep' ? st.bestRep : m[1] === 'Set' ? st.bestSet : { w: w }; }
       });
     });
     return st;
@@ -1740,6 +1740,19 @@
     if (more.length) h += '<button type="button" class="linkbtn" data-act="recAll">' + (S.ui.recAll ? 'Show fewer' : 'Show ' + more.length + ' older ' + (more.length === 1 ? 'exercise' : 'exercises')) + '</button>';
     return h + '</section>';
   }
+  // How a milestone was first reached: "16 Nov · B1 · Romanian deadlift 50 kg × 12"
+  function unlockLine(m, st) {
+    var b = st.unlockBy[m[0]], d = fmtShort(st.unlock[m[0]]);
+    if (!b || !b.w) return 'Unlocked ' + d;
+    var lab = b.w.label ? esc(b.w.label) : '';
+    if (m[1] === 'Rep' || m[1] === 'Set') {
+      var x = st.EX[b.ex]; if (!x) return d + (lab ? ' · ' + lab : '');
+      var wt = numFmt(b.s.w) + ' kg' + (x.hold === 'pair' ? ' × 2' : '');
+      return d + (lab ? ' · ' + lab : '') + ' · ' + esc(x.name) + ' ' + wt + (m[1] === 'Set' ? ' × ' + b.s.r : '');
+    }
+    if (m[1] === 'Session') return d + ' · Session ' + lab + ' · ' + fmtMass(sessKg(b.w, st.EX) / 1000);
+    return d + (lab ? ' · during ' + lab : '');
+  }
   function viewMilestones(st) {
     var ck = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>', lk = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="11" width="12" height="9" rx="2"/><path d="M9 11V8a3 3 0 0 1 6 0v3"/></svg>';
     var cnt = Object.keys(st.unlock).length;
@@ -1752,7 +1765,7 @@
       h += '<section class="card"><div class="mhead"><h2 class="section-title">' + g[0] + '</h2><span class="hint num">' + got + ' of ' + ms.length + '</span></div><p class="hint">' + g[3] + ' Yours: ' + fmtMass(g[2]) + '.</p><div class="mlist">';
       ms.forEach(function (m) {
         var u = st.unlock[m[0]]; if (!u && ++locked > 3) return;
-        h += '<div class="mrow' + (u ? '' : ' off') + '"><span class="mtick">' + (u ? ck : lk) + '</span><span class="mtx"><b>' + esc(m[0]) + '</b><span>' + (u ? 'Unlocked ' + fmtShort(u) : fmtMass(m[2] - g[2]) + ' to go') + (m[3] ? ' · fiction' : '') + '</span></span><span class="mw num">' + fmtMass(m[2]) + '</span></div>';
+        h += '<div class="mrow' + (u ? '' : ' off') + '"><span class="mtick">' + (u ? ck : lk) + '</span><span class="mtx"><b>' + esc(m[0]) + '</b><span>' + (u ? unlockLine(m, st) : fmtMass(m[2] - g[2]) + ' to go') + (m[3] ? ' · fiction' : '') + '</span></span><span class="mw num">' + fmtMass(m[2]) + '</span></div>';
       });
       var left = ms.length - got - 3; if (left > 0) h += '<p class="hint mmore">…and ' + left + ' more to find</p>';
       h += '</div></section>';
@@ -1790,7 +1803,7 @@
     return r;
   }
   var STAIR_TICKS = [['Panda', 0.1], ['Polar bear', 0.8], ['Elephant', 6], ['Humpback', 36], ['Blue whale', 146], ['Space station', 420], ['Saturn V', 2948], ['Titanic', 53150]];
-  function stairHTML(rows, maxKg) {
+  function stairHTML(rows, maxKg, stars) {
     var top = Math.max(5, Math.ceil(Math.log10(Math.max(maxKg, 1)))), lo = 1; // 10 kg up to the next power of ten
     var pos = function (kg) { return Math.max(0, Math.min(1, (Math.log10(Math.max(kg, 10)) - lo) / (top - lo))); };
     var ticks = STAIR_TICKS.filter(function (t) { return t[1] * 1000 <= Math.pow(10, top); });
@@ -1801,8 +1814,9 @@
       var t = o.kg / 1000, right = '';
       if (o.tiers) { var tr = msTrack(o.tiers, t); right = (tr.passed ? 'Past ' + esc(msShort(tr.passed[0])) : '') + (tr.next ? '<br>Next: <b>' + esc(msShort(tr.next[0], true)) + '</b> · ' + fmtMass(tr.next[2] - t) : ''); }
       else { var nr = msTrack(null, t).passed; right = nr ? 'More than ' + esc(msShort(nr[0])) : ''; }
-      h += '<div class="stair-step"><div class="stair-bar' + (o.best ? ' best' : '') + '" style="width:' + (pos(o.kg) * 100).toFixed(1) + '%"><b class="num">' + fmtMass(t) + '</b></div>' +
-        '<div class="stair-meta"><span class="l"><span class="k">' + o.label + (o.best ? '<span class="sr-only">, your best ever</span>' : '') + '</span><span class="w">' + o.where + '</span></span><span class="r">' + right + '</span></div></div>';
+      var star = stars && o.best;
+      h += '<div class="stair-step"><div class="stair-bar" style="width:' + (pos(o.kg) * 100).toFixed(1) + '%"><b class="num">' + (star ? '<span class="star" aria-hidden="true">★</span>' : '') + fmtMass(t) + '</b></div>' +
+        '<div class="stair-meta"><span class="l"><span class="k">' + o.label + (star ? '<span class="sr-only">, your best ever</span>' : '') + '</span><span class="w">' + o.where + '</span></span><span class="r">' + right + '</span></div></div>';
     });
     return h + '</div>';
   }
@@ -1829,7 +1843,7 @@
     if (r.ex) rows.push({ label: exf ? 'Most in one session' : 'Biggest exercise', kg: r.ex.v, where: lensWhere(r.ex, 'ex', st), best: r.ex.v >= A.ex.v - 1e-9 });
     if (r.sess && !exf) rows.push({ label: 'Biggest session', kg: r.sess.v, where: lensWhere(r.sess, 'sess', st), best: r.sess.v >= A.sess.v - 1e-9, tiers: MS_TIERS.Session });
     if (r.total) rows.push({ label: win === 'all' ? 'All time' : 'Total', kg: r.total, where: r.n + (r.n === 1 ? ' session' : ' sessions') + ' · ' + r.sets + ' sets', tiers: win === 'all' && !exf ? MS_TIERS.All : null });
-    h += stairHTML(rows, Math.max(r.total, 1)) + '<p class="hint gnote">Solid bars are your best ever. Each faint line is ten times the one before.</p>';
+    h += stairHTML(rows, Math.max(r.total, 1), win !== 'all') + '<p class="hint gnote">' + (win !== 'all' ? '★ marks a best ever. ' : '') + 'Each faint line is ten times the one before.</p>';
     if (R[2]) {
       var p = lensOf(st, R[2], R[3], exf), dlt = r.total - p.total;
       h += '<div class="cmpline"><span>Same point last ' + R[4] + '</span><span><b class="num">' + (p.total ? fmtMass(p.total / 1000) : 'Nothing logged') + '</b>' + (p.total ? ' · <span class="' + (dlt >= 0 ? 'up' : 'down') + ' num">' + (dlt >= 0 ? '↑ ' : '↓ ') + fmtMass(Math.abs(dlt) / 1000) + '</span>' : '') + '</span></div>';
@@ -1849,8 +1863,8 @@
     if (r.set) rows.push({ label: 'Biggest set', kg: r.set.v, where: esc(EX[r.set.e.ex].name) + ' ' + numFmt(r.set.s.w) + ' kg × ' + r.set.s.r, best: r.set.v >= A.set.v - 1e-9, tiers: MS_TIERS.Set });
     if (r.ex) rows.push({ label: 'Biggest exercise', kg: r.ex.v, where: esc(EX[r.ex.e.ex].name) + ', ' + r.ex.e.sets.length + ' sets', best: r.ex.v >= A.ex.v - 1e-9 });
     rows.push({ label: 'Whole session', kg: r.total, where: r.sets + ' sets', best: r.total >= A.sess.v - 1e-9, tiers: MS_TIERS.Session });
-    return '<section class="card bests"><div class="mhead"><h2 class="section-title">This session’s bests</h2><span class="hint">against all your sessions</span></div>' + stairHTML(rows, r.total) +
-      '<p class="hint gnote">Solid bars are your best ever.</p></section>';
+    return '<section class="card bests"><div class="mhead"><h2 class="section-title">This session’s bests</h2><span class="hint">against all your sessions</span></div>' + stairHTML(rows, r.total, true) +
+      '<p class="hint gnote">★ marks a best ever.</p></section>';
   }
 
   // ----- Gym screens -----

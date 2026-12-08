@@ -704,10 +704,9 @@ svg { display: block; }
 .stair-grid { position: absolute; inset: 0; pointer-events: none; }
 .stair-grid i { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--line); opacity: 0.6; }
 .stair-step { position: relative; display: flex; flex-direction: column; gap: 6px; }
-.stair-bar { height: 30px; min-width: 76px; box-sizing: border-box; border-radius: 8px; background: color-mix(in oklab, var(--accent) 22%, var(--raised)); display: flex; align-items: center; justify-content: flex-end; padding-right: var(--s2); }
-.stair-bar.best { background: var(--accent); }
-.stair-bar b { font-family: var(--font-display); font-size: 0.9375rem; font-weight: 700; color: var(--text); }
-.stair-bar.best b { color: var(--btn-on); }
+.stair-bar { height: 30px; min-width: 76px; box-sizing: border-box; border-radius: 8px; background: var(--accent); display: flex; align-items: center; justify-content: flex-end; padding-right: var(--s2); }
+.stair-bar b { font-family: var(--font-display); font-size: 0.9375rem; font-weight: 700; color: var(--btn-on); white-space: nowrap; }
+.stair-bar .star { margin-right: 4px; font-size: 0.8125rem; }
 .stair-meta { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
 .stair-meta .l { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .stair-meta .k { font-size: var(--fs-small); font-weight: 600; }
