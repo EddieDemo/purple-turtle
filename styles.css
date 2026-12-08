@@ -825,3 +825,18 @@ svg { display: block; }
 .gprog i { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
 .tile .s2 b { color: var(--text); font-weight: 700; }
 .gprog + .s2 { border-top: none; padding-top: 0; margin-top: 6px; font-weight: 400; color: var(--soft); }
+
+/* Copy / share a session as text */
+.sharerow { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: var(--s2); }
+.sharerow .btn { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.sharerow .btn svg, .iconbtn svg.cp { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.ptext { margin: 0; max-height: 52vh; overflow: auto; white-space: pre-wrap; word-break: break-word; font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 0.75rem; line-height: 1.125rem; color: var(--soft); background: var(--raised); border-radius: var(--r-m); padding: var(--s3); -webkit-user-select: text; user-select: text; }
+/* The next milestone, as a mystery with a clue */
+.mrow.mystery { background: color-mix(in oklab, var(--accent) 9%, transparent); margin: 0 calc(-1 * var(--s3)); padding-left: var(--s3); padding-right: var(--s3); border-radius: var(--r-m); border-top-color: transparent; }
+.mrow.mystery + .mmore, .mrow.mystery:first-child { border-top-color: transparent; }
+.mrow.mystery .mtx > b { font-family: var(--font-display); letter-spacing: 0.12em; color: var(--accent); }
+.mrow.mystery .mtx span b { color: var(--text); font-weight: 600; }
+.mrow.mystery:first-child { padding-top: var(--s3); }
+.stair-meta b.mys { letter-spacing: 0.08em; }
+.mbar { display: block; height: 6px; border-radius: 3px; background: var(--raised); overflow: hidden; margin: 6px 0 2px; }
+.mbar i { display: block; height: 100%; border-radius: 3px; background: var(--accent); }

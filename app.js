@@ -4,7 +4,7 @@
   'use strict';
 
   var KEY = 'purpleturtle.v1'; // kept from the app's old name so existing weigh-ins carry over
-  var VERSION = '2.25';
+  var VERSION = '2.28';
   var LB = 0.45359237;          // kg per lb
   var KCAL_PER_KG = 7700;       // approx. energy in 1 kg of body-weight change
   var ALPHA = 0.1;
@@ -200,6 +200,8 @@
   var I = {
     gear: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
     back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>',
+    copy: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8"/></svg>',
+    share: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 8l4-4 4 4"/><path d="M6 11H5.5A1.5 1.5 0 0 0 4 12.5v6A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5v-6a1.5 1.5 0 0 0-1.5-1.5H18"/></svg>',
     fwd: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>',
     down: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>',
     medal: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="14" r="6"/><path d="M8.5 3h7l-2 5.5h-3z"/><path d="M12 11.5l.9 1.8 2 .3-1.5 1.4.4 2-1.8-1-1.8 1 .4-2-1.5-1.4 2-.3z"/></svg>',
@@ -256,7 +258,7 @@
   // A simple bottom sheet: an explanation ("Got it"), or a question with opts.ok / opts.onOk and a Cancel
   function sheet(title, html, opts) {
     var back = document.createElement('div'); back.className = 'sheet-back';
-    var btns = opts && opts.list ? '<button type="button" class="btn secondary" data-close>Cancel</button>' : opts ? '<div class="sheet-btns"><button type="button" class="btn" data-ok>' + esc(opts.ok) + '</button>' + (opts.alt ? '<button type="button" class="btn secondary danger" data-alt>' + esc(opts.alt) + '</button>' : '') + '<button type="button" class="btn secondary" data-close>Cancel</button></div>'
+    var btns = opts && opts.list ? '<button type="button" class="btn secondary" data-close>Cancel</button>' : opts ? '<div class="sheet-btns"><button type="button" class="btn" data-ok>' + esc(opts.ok) + '</button>' + (opts.alt ? '<button type="button" class="btn secondary' + (opts.altPlain ? '' : ' danger') + '" data-alt>' + esc(opts.alt) + '</button>' : '') + '<button type="button" class="btn secondary" data-close>Cancel</button></div>'
       : '<button type="button" class="btn secondary" data-close>Got it</button>';
     back.innerHTML = '<div class="sheet' + (opts ? ' ask' : '') + '" role="dialog" aria-modal="true" aria-label="' + esc(title) + '"><h2 class="sheet-title">' + esc(title) + '</h2><div class="sheet-body">' + html + '</div>' + btns + '</div>';
     function close() { back.classList.add('out'); setTimeout(function () { back.remove(); }, 200); }
@@ -983,6 +985,8 @@
     var today = m.today, xMin = Math.max(m.first, today - span);
     if (today - xMin < 6) xMin = today - 6;
     var pts = m.sr.filter(function (x) { return x.n >= xMin; });
+    // the last weigh-in before the window, so the lines run in from the left edge instead of starting part-way across
+    var lead = null; if (pts.length && pts[0].n > xMin) m.sr.forEach(function (x) { if (x.n < xMin) lead = x; });
     var p = S.profile, dir = p.goal === 'lose' ? -1 : p.goal === 'gain' ? 1 : 0;
     var goal = dir && p.target != null ? p.target : null;
     var journey = rangeKey === 'all' && goal != null; // with a goal, "All" becomes Journey: your whole history plus the road to the goal
@@ -1019,7 +1023,7 @@
     if (fc && fc.cone) fc.cone.x1 = journey ? xMax : fc.x1;
     var band = mBand(p), pe = paceEnd != null ? Math.min(paceEnd, xMax) : xMax;
     var pace = p.goal === 'track' || band ? [] : dir ? (pe > paceStartX ? [[paceStartX, paceAt(m, A, paceStartX)], [pe, paceAt(m, A, pe)]] : []) : [[paceStartX, startT], [pe, startT]];
-    return { xMin: xMin, xMax: xMax, today: today, pts: pts, pace: pace, goal: goal, fc: fc, band: band, journey: journey, paceGap: A ? m.now - paceAt(m, A, today) : null, anchor: A };
+    return { xMin: xMin, xMax: xMax, today: today, pts: pts, lead: lead, pace: pace, goal: goal, fc: fc, band: band, journey: journey, paceGap: A ? m.now - paceAt(m, A, today) : null, anchor: A };
   }
   var MEAS = null; // measures text the way the chart will draw it, so tags fit their words
   function textW(str, size, weight) { MEAS = MEAS || document.createElement('canvas').getContext('2d'); MEAS.font = weight + ' ' + size + "px 'Mona Sans', system-ui, sans-serif"; return MEAS.measureText(str).width; }
@@ -1160,10 +1164,11 @@
     }
     // pace line
     if (c.pace.length) s += '<path d="M' + X(c.pace[0][0]).toFixed(1) + ' ' + Y(dispNum(c.pace[0][1])).toFixed(1) + 'L' + X(c.pace[1][0]).toFixed(1) + ' ' + Y(dispNum(c.pace[1][1])).toFixed(1) + '" stroke="var(--goal)" stroke-width="1.5" stroke-dasharray="4 4" fill="none"/>';
-    function path(key) { return c.pts.map(function (x, i) { return (i ? 'L' : 'M') + X(x.n).toFixed(1) + ' ' + Y(dispNum(x[key])).toFixed(1); }).join(''); }
+    var LP = c.lead ? [c.lead].concat(c.pts) : c.pts; // lines (not dots) start from the weigh-in just off the left edge
+    function path(key) { return LP.map(function (x, i) { return (i ? 'L' : 'M') + X(x.n).toFixed(1) + ' ' + Y(dispNum(x[key])).toFixed(1); }).join(''); }
     // a smooth curve through the points (Catmull-Rom as cubic Béziers)
     function smooth(key) {
-      var P = c.pts.map(function (x) { return [X(x.n), Y(dispNum(x[key]))]; });
+      var P = LP.map(function (x) { return [X(x.n), Y(dispNum(x[key]))]; });
       if (P.length < 3) return path(key);
       var d = 'M' + P[0][0].toFixed(1) + ' ' + P[0][1].toFixed(1);
       for (var i = 0; i < P.length - 1; i++) {
@@ -1175,7 +1180,7 @@
     // each weigh-in is its own reading: a dot, not a line joining days
     var dr = rk === '2w' ? 3 : rk === 'all' ? 1.8 : 2.4;
     c.pts.forEach(function (x) { s += '<circle cx="' + X(x.n).toFixed(1) + '" cy="' + Y(dispNum(x.kg)).toFixed(1) + '" r="' + dr + '" fill="var(--daily)"/>'; });
-    var tp = smooth('t'), tf = c.pts[0], tl = c.pts[c.pts.length - 1];
+    var tp = smooth('t'), tf = LP[0], tl = c.pts[c.pts.length - 1];
     s += '<path class="trend-fill" d="' + tp + 'L' + X(tl.n).toFixed(1) + ' ' + (H - PB) + 'L' + X(tf.n).toFixed(1) + ' ' + (H - PB) + 'Z" fill="url(#trendfill)"/>';
     // forecast
     if (c.fc && c.fc.cone) { // the likely range, behind the best-estimate line
@@ -1571,6 +1576,10 @@
 
   // Lifting milestones: [name, tier, tonnes, fiction?]. Rep = one rep, Set = one set, Session = one session, the rest = all time.
   // Sources for every weight are in the "Lifting milestones" sheet.
+  // A clue for each milestone: what's next shows as a mystery with its clue, and its name stays a surprise until you reach it
+  var MS_CLUES = { "OSIRIS-REx's whole Bennu sample": "a souvenir from space", "Captain America's shield": "part of a superhero’s kit", "Pikachu": "a pocket monster", "Mjölnir (Thor's hammer)": "a tool fit for a god", "A male Labrador": "a very good boy", "Gengar": "a ghostly pocket monster", "Charizard": "a pocket monster with wings", "A giant panda": "a bamboo fan", "Machamp": "a four-armed pocket monster", "A silverback gorilla": "a jungle heavyweight", "A male Bengal tiger": "a striped hunter", "Lapras": "a pocket monster you can ride", "All the Moon rock Apollo brought back": "a lunar haul", "The six Friends": "a famous sitcom cast", "Snorlax": "a very sleepy pocket monster", "A Steinway concert grand piano": "something from a concert hall", "The Hulk": "an angry superhero", "Biggest piece of the Chelyabinsk meteor": "it fell out of the sky", "A big male polar bear": "an Arctic giant", "Celesteela (heaviest Pokémon)": "the heaviest pocket monster", "A DeLorean": "a time machine", "A hippo (average male)": "a river heavyweight", "The Batmobile (Tumbler)": "a superhero’s ride", "Jaws": "a film monster from the deep", "Optimus Prime (2007 film)": "a robot in disguise", "An African elephant (bull)": "the biggest thing on land", "T. rex (Sue or Scotty)": "a famous fossil", "The Willamette meteorite": "a visitor from space", "Smaug (book-sized)": "a hoard-guarding beast", "The Titanic's main anchor": "part of a famous ship", "The Ahnighito meteorite": "a rock from space", "A humpback whale": "a singer of the sea", "The RX-78-2 Gundam (fully armed)": "a giant robot", "The Hoba meteorite (biggest ever found)": "the biggest rock from space", "Argentinosaurus (biggest dinosaur)": "a prehistoric giant", "Megalodon": "a prehistoric predator", "The Hogwarts Express (engine and tender)": "a train to somewhere magical", "A blue whale": "the biggest animal ever", "King Kong (Kong: Skull Island)": "a giant ape", "Concorde at take-off": "a supersonic plane", "Thunderbird 2": "a rescue craft", "The International Space Station": "something in orbit", "Evangelion Unit-01": "an anime giant", "Gipsy Danger (Pacific Rim)": "a monster-fighting robot", "A Saturn V, fully fuelled": "a Moon rocket", "Every Concorde ever built (20)": "a whole fleet", "Starship, fully fuelled": "a modern rocket", "Pando, the heaviest living thing": "something alive", "Every DeLorean ever made (~9,000)": "a whole production run", "Every Saturn V ever launched (13)": "a whole space programme", "A Typhoon-class submarine": "something under the sea", "The Titanic": "a famous ship", "Godzilla (2014)": "a monster from the sea", "A Nimitz-class supercarrier": "a floating airfield", "USS Enterprise (NCC-1701)": "a starship", "All the gold ever mined": "a treasure", "Every Space Shuttle launch (135)": "30 years of launches", "USS Enterprise-D": "a bigger starship", "The asteroid Bennu": "a whole rock in space", "The Death Star": "that’s no moon" };
+  function msClue(m) { return MS_CLUES[m[0]] || 'something heavier'; }
+  var MS_GOT = {}; // milestones unlocked so far (from the last stats pass), so nothing locked is ever named
   var MILESTONES = [
     ["OSIRIS-REx's whole Bennu sample", "Set", 0.0001216],
     ["Captain America's shield", "Rep", 0.0054, 1],
@@ -1715,10 +1724,11 @@
         if (v >= m[2]) { st.unlock[m[0]] = w.date; st.unlockBy[m[0]] = m[1] === 'Rep' ? st.bestRep : m[1] === 'Set' ? st.bestSet : { w: w }; }
       });
     });
+    MS_GOT = st.unlock;
     return st;
   }
-  function msTrack(tiers, v) {
-    var ms = MILESTONES.filter(function (m) { return !tiers || tiers.indexOf(m[1]) >= 0; }).slice().sort(function (a, b) { return a[2] - b[2]; });
+  function msTrack(tiers, v, gotOnly) {
+    var ms = MILESTONES.filter(function (m) { return (!tiers || tiers.indexOf(m[1]) >= 0) && (!gotOnly || MS_GOT[m[0]]); }).slice().sort(function (a, b) { return a[2] - b[2]; });
     var passed = null, next = null;
     ms.forEach(function (m) { if (m[2] <= v) passed = m; else if (!next) next = m; });
     return { passed: passed, next: next };
@@ -1864,12 +1874,18 @@
     if (tab === 'Body') return h + bodyMilestones(st, mc.bigs);
     groups.filter(function (g) { return g[1] === tab; }).forEach(function (g) {
       var ms = MILESTONES.filter(function (m) { return MS_TIERS[g[1]].indexOf(m[1]) >= 0; }), got = ms.filter(function (m) { return st.unlock[m[0]]; }).length, locked = 0;
-      h += '<section class="card"><div class="mhead"><h2 class="section-title">' + g[0] + '</h2><span class="hint num">' + got + ' of ' + ms.length + '</span></div><p class="hint">' + g[3] + ' Yours: ' + fmtMass(g[2]) + '.</p><div class="mlist">';
+      h += '<section class="card"><div class="mhead"><h2 class="section-title">' + g[0] + '</h2><span class="hint num">' + got + ' of ' + ms.length + '</span></div><p class="hint">' + g[3] + ' Yours: <span class="nw">' + fmtMass(g[2]) + '.</span></p><div class="mlist">';
       ms.forEach(function (m) {
-        var u = st.unlock[m[0]]; if (!u && ++locked > 3) return;
+        var u = st.unlock[m[0]]; if (!u && ++locked > 1) return;
+        if (!u) { // progress from the last one you passed in this list to this one, like a bar between levels
+          var prevM = null; ms.forEach(function (q) { if (q[2] < m[2] && q[2] <= g[2]) prevM = q; });
+          var from = prevM ? prevM[2] : 0, pc = Math.max(0, Math.min(1, (g[2] - from) / (m[2] - from)));
+          h += '<div class="mrow off mystery"><span class="mtick">' + lk + '</span><span class="mtx"><b>???</b><span>' + esc(msClue(m).charAt(0).toUpperCase() + msClue(m).slice(1)) + '</span>' +
+            '<span class="mbar" role="img" aria-label="' + Math.round(pc * 100) + '% of the way"><i style="width:' + (pc * 100).toFixed(1) + '%"></i></span>' +
+            '<span><b class="num">' + Math.round(pc * 100) + '%</b> · <span class="nw">' + fmtMass(m[2] - g[2]) + ' to go</span>' + '</span></span><span class="mw num">' + fmtMass(m[2]) + '</span></div>'; return; }
         h += '<div class="mrow' + (u ? '' : ' off') + '"><span class="mtick">' + (u ? ck : lk) + '</span><span class="mtx"><b>' + esc(m[0]) + '</b><span>' + (u ? unlockLine(m, st) : fmtMass(m[2] - g[2]) + ' to go') + (m[3] ? ' · fiction' : '') + '</span></span><span class="mw num">' + fmtMass(m[2]) + '</span></div>';
       });
-      var left = ms.length - got - 3; if (left > 0) h += '<p class="hint mmore">…and ' + left + ' more to find</p>';
+      var left = ms.length - got - 1; if (left > 0) h += '<p class="hint mmore">…and ' + left + ' more after that, each heavier</p>';
       h += '</div></section>';
     });
     return h;
@@ -1943,8 +1959,8 @@
       '<div class="stair"><div class="stair-grid" aria-hidden="true">' + ticks.map(function (t) { return '<i style="left:' + (pos(t[1] * 1000) * 100).toFixed(1) + '%"></i>'; }).join('') + '</div>';
     rows.forEach(function (o) {
       var t = o.kg / 1000, right = '';
-      if (o.tiers) { var tr = msTrack(o.tiers, t); right = (tr.passed ? 'Past ' + esc(msShort(tr.passed[0])) : '') + (tr.next ? '<br>Next: <b>' + esc(msShort(tr.next[0], true)) + '</b> · <span class="nw">' + fmtMass(tr.next[2] - t) + ' to go</span>' : ''); }
-      else { var nr = msTrack(null, t).passed; right = nr ? 'More than ' + esc(msShort(nr[0])) : ''; }
+      if (o.tiers) { var tr = msTrack(o.tiers, t); right = (tr.passed ? 'Past ' + esc(msShort(tr.passed[0])) : '') + (tr.next ? '<br>Next: ' + (MS_GOT[tr.next[0]] ? '<b>' + esc(msShort(tr.next[0], true)) + '</b>' : '<b class="mys">???</b> ' + esc(msClue(tr.next))) + ' · <span class="nw">' + fmtMass(tr.next[2] - t) + ' to go</span>' : ''); }
+      else { var nr = msTrack(null, t, true).passed; right = nr ? 'More than ' + esc(msShort(nr[0])) : ''; }
       var star = stars && o.best;
       h += '<div class="stair-step"><div class="stair-bar" style="width:' + (pos(o.kg) * 100).toFixed(1) + '%"><b class="num">' + (star ? '<span class="star" aria-hidden="true">★</span>' : '') + fmtMass(t) + '</b></div>' +
         '<div class="stair-meta"><span class="l"><span class="k">' + o.label + (star ? '<span class="sr-only">, your best ever</span>' : '') + '</span><span class="w">' + o.where + '</span></span><span class="r">' + right + '</span></div></div>';
@@ -2120,10 +2136,74 @@
     });
     return h;
   }
+  // ----- a session as plain text: for pasting into Claude, Notes or WhatsApp -----
+  // Short lines, units stated once, last time under each exercise. No tables or markdown, which most apps don't render.
+  function sessionText(w, st) {
+    var EX = exMap(), L = [], prs = (st && st.pr[w.id]) || {}, nPr = Object.keys(prs).length, pw = planW(w.workout);
+    var p = w.date.split('-'), dd = new Date(Date.UTC(+p[0], +p[1] - 1, +p[2]));
+    var mins = w.start && w.end ? Math.round((new Date(w.end) - new Date(w.start)) / 60000) : null;
+    L.push('Terrapin · ' + (w.label || w.workout || 'Session') + (wTitle(w) ? ' · ' + wTitle(w) : ''));
+    L.push(DAYS[dd.getUTCDay()] + ' ' + dd.getUTCDate() + ' ' + MONTHS[dd.getUTCMonth()] + ' ' + dd.getUTCFullYear() + (w.start && w.end && !w.partial ? ' · ' + hm(w.start) + '–' + hm(w.end) + ' (' + mins + ' min)' : ''));
+    var bw = bwOn(w.date); if (bw) L.push('Bodyweight ' + f1(bw) + ' kg (trend)');
+    L.push(sessSets(w) + ' sets · ' + fmtKgInt(sessKg(w, EX)) + ' lifted' + (nPr ? ' · ' + nPr + (nPr === 1 ? ' PR' : ' PRs') : ''));
+    var lastAt = '', rests = [];
+    w.entries.forEach(function (e) { e.sets.forEach(function (s) { if ((s.at || '') > lastAt) lastAt = s.at; }); });
+    w.entries.forEach(function (e) { e.sets.forEach(function (s) { if (s.rest != null && s.at !== lastAt) rests.push(s.rest); }); });
+    if (rests.length) L.push('Avg rest ' + mmss(Math.round(rests.reduce(function (a, b) { return a + b; }, 0) / rests.length)));
+    var pair = w.entries.some(function (e) { return EX[e.ex] && EX[e.ex].hold === 'pair'; }), bar = w.entries.some(function (e) { return EX[e.ex] && EX[e.ex].hold === 'barbell'; });
+    L.push('Weights in kg.' + (pair ? ' Dumbbells: per dumbbell.' : '')); if (bar) L.push('Barbell weights include the bar.');
+    if (w.partial) L.push('Only the best sets were recorded for this session.');
+    // last time: the latest earlier session with this exercise, the same session letter first
+    var before = training().workouts.filter(function (x) { return x.id !== w.id && !x.partial && (x.date < w.date || (x.date === w.date && (x.start || '') < (w.start || ''))); })
+      .sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : (a.start || '') < (b.start || '') ? 1 : -1; });
+    function lastFor(ex) {
+      var any = null;
+      for (var i = 0; i < before.length; i++) { var e = before[i].entries.filter(function (q) { return q.ex === ex && q.sets.length; })[0]; if (!e) continue; if (before[i].workout === w.workout) return { w: before[i], e: e }; if (!any) any = { w: before[i], e: e }; }
+      return any;
+    }
+    w.entries.forEach(function (e, ei) {
+      var x = EX[e.ex] || { name: e.ex, hold: 'barbell' }, body = x.hold === 'body', sl = pw && pw.slots.filter(function (q) { return q.slot === e.slot; })[0];
+      var bands = body ? e.sets.map(function (q) { return q.band || ''; }) : [], oneBand = bands.length && bands.every(function (b) { return b === bands[0]; }) ? bands[0] : null;
+      var head = x.name.toUpperCase() + (sl ? ' · plan ' + sl.sets + ' × ' + sl.lo + (sl.hi !== sl.lo ? '–' + sl.hi : '') : e.plan ? ' · ' + e.plan : '') + (oneBand ? ' · ' + oneBand.toLowerCase() + ' band' : '') + (x.perSide ? ' · reps per side' : '');
+      L.push(''); L.push(head);
+      var st1 = function (q, withBand) {
+        if (body) return (q.w > 0 ? '+' + numFmt(q.w) + ' kg × ' + q.r : q.r + ' reps') + (withBand && q.band ? ' (' + q.band.toLowerCase() + ' band)' : '');
+        return numFmt(q.w) + ' × ' + q.r;
+      };
+      e.sets.forEach(function (q, i) {
+        var pr = prs[ei + '-' + i], v = !body ? e1(q.w, q.r) : null;
+        L.push((i + 1) + '. ' + st1(q, !oneBand) + (q.note ? ' — ' + q.note : '') + (pr ? ' · PR' + (v ? ' (e1RM ' + f1(v) + ')' : '') : ''));
+      });
+      var lt = lastFor(e.ex);
+      if (lt) L.push('Last time (' + (lt.w.label || fmtShort(lt.w.date)) + '): ' + lt.e.sets.map(function (q) { return body ? (q.w > 0 ? '+' + numFmt(q.w) + ' × ' + q.r : String(q.r)) : numFmt(q.w) + ' × ' + q.r; }).join(', '));
+    });
+    var un = st ? sessionUnlocks(w, st) : [];
+    if (un.length) { L.push(''); L.push('Unlocked: ' + un.map(function (u) { return u.title; }).join(', ')); }
+    if (w.note) { L.push(''); L.push('Note: ' + w.note); }
+    return L.join('\n');
+  }
+  function copyText(t) {
+    var done = function () { toast('Copied · ' + t.length.toLocaleString('en-GB') + ' characters', 'ok'); };
+    var old = function () { var ta = document.createElement('textarea'); ta.value = t; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select(); var ok = false; try { ok = document.execCommand('copy'); } catch (e) {} ta.remove(); if (ok) done(); else toast('Couldn’t copy. Try Preview and select the text', 'err'); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(done, old); else old();
+  }
+  function shareText(t) { if (navigator.share) navigator.share({ text: t }).catch(function () {}); else copyText(t); }
+  function sessForText(id) {
+    var w = training().workouts.filter(function (x) { return x.id === id; })[0]; if (!w) return null;
+    var ta = document.querySelector('[data-change="sessNote"]'); // a note still being typed on the Done screen
+    if (ta && ta.dataset.id === id) { if (ta.value.trim()) w.note = ta.value.trim(); else delete w.note; save(); }
+    return sessionText(w, gymStats());
+  }
+  function shareRow(w) {
+    return '<div class="sharerow"><button type="button" class="btn secondary" data-act="copySess" data-id="' + esc(w.id) + '">' + I.copy + 'Copy as text</button>' +
+      (navigator.share ? '<button type="button" class="btn secondary" data-act="shareSess" data-id="' + esc(w.id) + '">' + I.share + 'Share…</button>' : '') + '</div>' +
+      '<button type="button" class="linkbtn center" data-act="previewSess" data-id="' + esc(w.id) + '">Preview the text</button>';
+  }
   function viewSession(w, st) {
     var EX = exMap(), kg = sessKg(w, EX), prs = (st && st.pr[w.id]) || {}, nPr = Object.keys(prs).length;
     var h = '<header class="head"><button type="button" class="iconbtn" data-act="closeSess" aria-label="Back">' + I.back + '</button>' +
-      '<div class="head-titles grow"><span class="eyebrow">' + fmtDay(w.date, true) + ' · ' + esc(wTitle(w)) + '</span><h1 class="brand">Session ' + esc(w.label || w.workout || '') + '</h1></div></header>';
+      '<div class="head-titles grow"><span class="eyebrow">' + fmtDay(w.date, true) + ' · ' + esc(wTitle(w)) + '</span><h1 class="brand">Session ' + esc(w.label || w.workout || '') + '</h1></div>' +
+      '<button type="button" class="iconbtn" data-act="previewSess" data-id="' + esc(w.id) + '" aria-label="Copy or share as text">' + I.copy + '</button></header>';
     var mins = w.start && w.end ? Math.round((new Date(w.end) - new Date(w.start)) / 60000) : null;
     var biggest = st && st.bestSess && st.bestSess.w === w && st.ws.length > 1;
     h += '<div class="grid2"><div class="tile"><span class="k">Lifted</span><span class="v num">' + fmtKgInt(kg) + '</span><span class="s">' + (biggest ? 'your biggest session' : sessSets(w) + ' sets') + (mins != null ? ' · ' + mins + ' min' : '') + '</span></div>' +
@@ -2342,7 +2422,7 @@
       var b = st.unlockBy[m[0]]; if (st.unlock[m[0]] !== w.date || !mine(b)) return;
       var tier = m[1] === 'Rep' ? 'one rep' : m[1] === 'Set' ? 'one set' : m[1] === 'Session' ? 'this session' : 'all time';
       var nx = msTrack(MS_TIERS[msTierKey(m[1])], m[2] + 1e-9).next;
-      out.push({ ic: 'trophy', kick: 'Milestone unlocked · ' + tier, title: m[0], sub: 'That’s ' + fmtMass(m[2]) + '.', next: nx ? 'Next: ' + nx[0] + '.' : '', nt: nx && nx[0], line: tier.charAt(0).toUpperCase() + tier.slice(1) + ' · ' + fmtMass(m[2]) });
+      out.push({ ic: 'trophy', kick: 'Milestone unlocked · ' + tier, title: m[0], sub: 'That’s ' + fmtMass(m[2]) + '.', next: nx ? 'Next: ' + msClue(nx) + ', at ' + fmtMass(nx[2]) + '.' : '', nt: nx && nx[0], line: tier.charAt(0).toUpperCase() + tier.slice(1) + ' · ' + fmtMass(m[2]) });
     });
     Object.keys(st.bwMs).forEach(function (b) {
       var A = st.bwMs[b].unlock;
@@ -2495,7 +2575,7 @@
       got.map(function (u) { return '<div><span class="ic">' + I[u.ic] + '</span><span class="t"><b>' + esc(u.title) + '</b><span>' + esc(u.line) + '</span></span></div>'; }).join('') + '</div></section>';
     h += sessionStair(w, st);
     h += '<section class="card"><div class="mhead"><h2 class="section-title">How it felt</h2><span class="hint">optional</span></div><textarea class="setnote" data-change="sessNote" data-id="' + esc(w.id) + '" rows="3" placeholder="A note for the whole session">' + esc(w.note || '') + '</textarea></section>' +
-      '<button type="button" class="btn" data-act="doneOk">Done</button>';
+      shareRow(w) + '<button type="button" class="btn" data-act="doneOk">Done</button>';
     var rv = training().reveal;
     if (rv && rv.wid === w.id && got[rv.i]) h += revealCard(got, rv.i);
     return h;
@@ -2572,6 +2652,13 @@
           if (!(r > 0) || !(w >= 0)) { toast('That set needs a weight and reps', 'err'); return; }
           st.w = w; st.r = r; if (n) st.note = n; else delete st.note; save(); render();
         }, alt: 'Delete set', onAlt: function () { en.sets.splice(i, 1); if (a.rest && a.rest.ei === a.cur && a.rest.si >= i) a.rest = null; a.draft = draftFor(a, a.cur); save(); render(); } });
+    },
+    copySess: function (el) { var t = sessForText(el.dataset.id); if (t) copyText(t); },
+    shareSess: function (el) { var t = sessForText(el.dataset.id); if (t) shareText(t); },
+    previewSess: function (el) {
+      var t = sessForText(el.dataset.id); if (!t) return;
+      sheet('Session as text', '<pre class="ptext">' + esc(t) + '</pre><p class="hint">' + t.length.toLocaleString('en-GB') + ' characters. Plain text, so it pastes cleanly into Claude, Notes or WhatsApp.</p>',
+        navigator.share ? { ok: 'Copy', onOk: function () { copyText(t); }, alt: 'Share…', altPlain: true, onAlt: function () { shareText(t); } } : { ok: 'Copy', onOk: function () { copyText(t); } });
     },
     doneOk: function () { training().justDone = null; training().reveal = null; save(); render(); window.scrollTo(0, 0); },
     revealNext: function () { var T = training(), rv = T.reveal; if (!rv) return; rv.i++; var w = T.workouts.filter(function (x) { return x.id === rv.wid; })[0]; if (!w || rv.i >= sessionUnlocks(w, gymStats()).length) T.reveal = null; save(); render(); },
