@@ -4,7 +4,7 @@
   'use strict';
 
   var KEY = 'purpleturtle.v1'; // kept from the app's old name so existing weigh-ins carry over
-  var VERSION = '2.22';
+  var VERSION = '2.25';
   var LB = 0.45359237;          // kg per lb
   var KCAL_PER_KG = 7700;       // approx. energy in 1 kg of body-weight change
   var ALPHA = 0.1;
@@ -123,6 +123,14 @@
     });
     return out;
   }
+  // Where your target line starts: your trend on the day you set your goal (or your first weigh-in). Every view uses the same one.
+  function paceAnchor(m) {
+    var p = S.profile, x = m.first;
+    if (p.since) { var d = dn(p.since); if (d > x && d <= m.today) x = d; }
+    var t = trendAt(m.sr, x); if (t == null) t = m.sr[0].t;
+    return { n: x, t: t, d: isoOf(x) };
+  }
+  function paceAt(m, A, n) { var p = S.profile, dir = p.goal === 'lose' ? -1 : p.goal === 'gain' ? 1 : 0; return A.t + dir * p.pace / 7 * (n - A.n); }
   function trendAt(sr, day) { var v = null; for (var i = 0; i < sr.length && sr[i].n <= day; i++) v = sr[i].t; return v; }
   // Pace for forecasts: a Theil–Sen line through the last 28 days of weigh-ins. Its slope is the middle of the slopes
   // between every pair of weigh-ins, so one odd day can't tilt it; its level is where that line says you are today,
@@ -865,8 +873,8 @@
       key = te.kg > prev.kg ? 'jumpUp' : 'jumpDown'; vars.d = fmtDelta(te.kg - prev.kg);
     }
     else if (hasGoal && remaining < 1) { key = 'near'; vars.r = units() === 'kg' ? '1 kg' : '2 lb'; }
-    else if (hasGoal && sr.length && Math.abs(p.target - sr[0].t) > 1) {
-      var done = (m.now - sr[0].t) / (p.target - sr[0].t);
+    else if (hasGoal && sr.length && Math.abs(p.target - paceAnchor(m).t) > 1) {
+      var done = (m.now - paceAnchor(m).t) / (p.target - paceAnchor(m).t);
       if (done >= 0.5 && done < 0.6) key = 'halfway';
     }
     var ti = TONES[tone] != null ? TONES[tone] : 0;
@@ -929,7 +937,11 @@
     } else { days = targetDays; how = 'at your target pace'; }
     var iso = isoOf(m.today + Math.ceil(days)), when = days > 3650 ? 'A long way off' : '≈ ' + fmtDate(iso);
     if (days > 365 && days <= 3650) how = 'over a year away ' + how;
-    return '<div class="tile"><span class="k">' + label + '</span><span class="v num' + (when.length > 9 ? ' long' : '') + '">' + when + '</span><span class="s">' + how + '</span>' + (second ? '<span class="s2 quiet">' + second + '</span>' : '') + '</div>';
+    var A = paceAnchor(m), pct = Math.abs(p.target - A.t) > 0.05 ? Math.max(0, Math.min(1, (m.now - A.t) / (p.target - A.t))) : 0, gap = (m.now - paceAt(m, A, m.today)) * dir;
+    var stand = Math.abs(gap) < 0.1 ? 'On your target line' : fmtDelta(Math.abs(gap)) + (gap > 0 ? ' ahead of' : ' behind') + ' your target line';
+    return '<div class="tile"><span class="k">' + label + '</span><span class="v num' + (when.length > 9 ? ' long' : '') + '">' + when + '</span><span class="s">' + how + '</span>' +
+      '<span class="gprog" role="img" aria-label="' + Math.round(pct * 100) + '% of the way"><i style="width:' + (pct * 100).toFixed(1) + '%"></i></span>' +
+      '<span class="s2"><b class="num">' + Math.round(pct * 100) + '%</b> of the way since ' + fmtShort(A.d).replace(' ', '&nbsp;') + '</span><span class="s2 quiet">' + stand + '</span></div>';
   }
 
   // ---------------- Chart ----------------
@@ -999,15 +1011,15 @@
     }
     var xMax = fc ? fc.x1 : today;
     var startT = trendAt(m.sr, xMin); if (startT == null) startT = m.sr[0].t;
-    var paceStartX = Math.max(xMin, m.first), paceEnd = null;
-    if (journey && (goal - startT) * dir > 0) { // the road runs on to where your target pace reaches the goal, if that's later
-      paceEnd = paceStartX + Math.ceil((goal - startT) * dir / (p.pace / 7));
+    var A = dir ? paceAnchor(m) : null, paceStartX = Math.max(xMin, A ? A.n : m.first), paceEnd = null;
+    if (journey && (goal - A.t) * dir > 0) { // the road runs on to where your target pace reaches the goal, if that's later
+      paceEnd = A.n + Math.ceil((goal - A.t) * dir / (p.pace / 7));
       xMax = Math.min(Math.max(xMax, paceEnd), today + 730);
     }
     if (fc && fc.cone) fc.cone.x1 = journey ? xMax : fc.x1;
     var band = mBand(p), pe = paceEnd != null ? Math.min(paceEnd, xMax) : xMax;
-    var pace = p.goal === 'track' || band ? [] : [[paceStartX, startT], [pe, startT + dir * p.pace / 7 * (pe - paceStartX)]];
-    return { xMin: xMin, xMax: xMax, today: today, pts: pts, pace: pace, goal: goal, fc: fc, band: band, journey: journey };
+    var pace = p.goal === 'track' || band ? [] : dir ? (pe > paceStartX ? [[paceStartX, paceAt(m, A, paceStartX)], [pe, paceAt(m, A, pe)]] : []) : [[paceStartX, startT], [pe, startT]];
+    return { xMin: xMin, xMax: xMax, today: today, pts: pts, pace: pace, goal: goal, fc: fc, band: band, journey: journey, paceGap: A ? m.now - paceAt(m, A, today) : null, anchor: A };
   }
   var MEAS = null; // measures text the way the chart will draw it, so tags fit their words
   function textW(str, size, weight) { MEAS = MEAS || document.createElement('canvas').getContext('2d'); MEAS.font = weight + ' ' + size + "px 'Mona Sans', system-ui, sans-serif"; return MEAS.measureText(str).width; }
@@ -1123,6 +1135,8 @@
       tmid.forEach(function (y) { tcm.push([tx + 6, y, 'start'], [tx - 6, y, 'end']); }); // or part-way along its line
       label({ t: 'Today', st: tst, pri: 5, c: EDGE ? (todayTop ? tct.concat(tc) : tc.concat(tct)).concat(tcm) : [todayTop ? [tx + 4, PT + FS, 'start'] : [tx + 4, H - PB - 5, 'start']] });
     }
+    var paceOff = null;
+    if (c.pace.length && c.paceGap != null) { var py0 = Y(dispNum(c.pace[0][1])), py1 = Y(dispNum(c.pace[1][1])); if (py0 < 0 && py1 < 0) paceOff = 'top'; else if (py0 > H - PB && py1 > H - PB) paceOff = 'bottom'; }
     s += '<g clip-path="url(#plot)">';
     // goal line
     if (goalIn) {
@@ -1215,6 +1229,7 @@
       if (c.fc) { seg(X(c.fc.x0), Y(dispNum(c.fc.y0)), X(c.fc.x1), Y(dispNum(c.fc.y1)), 8); seg(tx, ty0, tx, ty1, 8); P.push([X(c.fc.x1), Y(dispNum(c.fc.y1)), 40]); }
       [[0, 0], [8, 0], [-8, 0], [0, 8], [0, -8]].forEach(function (d) { P.push([lx + d[0], ly + d[1], 40]); }); // your trend's dot
       if (goalEdge) placed.push([PL + EM, goalEdge === 'top' ? 4 : H - PB - FS - 14, PL + EM + textW('Goal 00.0 kg · 0.0 kg to go ↑', FS, 600) + 20, goalEdge === 'top' ? FS + 14 : H - PB - 4]);
+      if (paceOff) { var pw3 = textW('Target pace 0.0 kg above ↑', FS, 600) + 20; placed.push([W - PR - EM - pw3, paceOff === 'top' ? 4 : H - PB - FS - 14, W - PR - EM, paceOff === 'top' ? FS + 14 : H - PB - 4]); }
       var gyL = goalIn ? Math.min(Math.max(Y(dispNum(c.goal)), 0.75), H - PB - 0.75) : null;
       function cost(b) {
         var k = 0;
@@ -1235,6 +1250,14 @@
         out += '<text' + (o.id ? ' id="' + o.id + '"' : '') + ' x="' + k[0].toFixed(1) + '" y="' + k[1].toFixed(1) + '"' + (k[2] !== 'start' ? ' text-anchor="' + k[2] + '"' : '') + ' style="' + o.st + '">' + o.t + '</text>';
       });
       return out;
+    }
+    if (paceOff) {
+      // Your target line has left the view (you're well ahead or behind it): say where it is instead of stretching the chart
+      var ptag = 'Target pace ' + fmtDelta(Math.abs(c.paceGap)) + (paceOff === 'top' ? ' above ↑' : ' below ↓');
+      var tw3 = textW(ptag, FS, 600) + 20, th3 = FS + 10, tx3 = W - PR - EM - tw3, ty3 = paceOff === 'top' ? 4 : H - PB - th3 - 4;
+      if (goalEdge === paceOff && EDGE) tx3 = Math.max(tx3, PL + EM + textW('Goal 00.0 kg · 0.0 kg to go ↑', FS, 600) + 28);
+      s += '<rect x="' + tx3.toFixed(1) + '" y="' + ty3.toFixed(1) + '" width="' + tw3.toFixed(1) + '" height="' + th3 + '" rx="' + (th3 / 2) + '" fill="none" stroke="var(--goal)" stroke-width="1.5" stroke-dasharray="4 4"/>';
+      s += '<text x="' + (tx3 + 10).toFixed(1) + '" y="' + (ty3 + th3 / 2 + FS * 0.35).toFixed(1) + '" style="font-weight:600;fill:var(--muted)">' + ptag + '</text>';
     }
     if (goalEdge) {
       // A faraway goal: a tag in the corner, clearly not a line on the chart ("Goal 80 kg · 2.7 kg to go ↑")
@@ -1627,13 +1650,15 @@
   function msName(n) { // "more than a humpback whale"
     return n.replace(/^(The|A|An|Every|All)\b/, function (m) { return m.toLowerCase(); }).replace(/^Biggest/, 'the biggest');
   }
+  function repKey(id, s) { return id + '|' + (s.band || '') + '|' + (s.w || 0); }
+  function repWhat(x, s) { return s.band ? s.band.toLowerCase() + ' band' + (s.w > 0 ? ' + ' + numFmt(s.w) + ' kg' : '') : s.w > 0 ? '+' + numFmt(s.w) + ' kg' : 'bodyweight'; }
   // Everything the Gym page shows, worked out from the history in one pass (oldest first)
   function gymStats() {
     var T = training(), EX = exMap(T), ws = T.workouts.slice().sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : (a.start || '') < (b.start || '') ? -1 : 1; });
     var st = { total: 0, bestRep: null, bestSet: null, bestSess: null, unlock: {}, unlockBy: {}, bw: {}, bwMs: {}, lvl: {}, series: {}, rec: {}, pr: {}, prCount: {}, weeks: {}, last: ws.length ? ws[ws.length - 1] : null, ws: ws, EX: EX };
-    var run = {};
+    var run = {}, runB = st.repBest = {}; // runB: most reps by bodyweight exercise, band and added weight
     ws.forEach(function (w) {
-      var kg = 0, prs = {}, bwW = bwOn(w.date), bwC = S.gymBody ? bwW : null;
+      var kg = 0, prs = {}, bwW = bwOn(w.date), bwC = S.gymBody ? bwW : null, sessB = {};
       st.bw[w.id] = bwW;
       w.entries.forEach(function (e, ei) {
         var x = EX[e.ex]; if (!x) return;
@@ -1662,6 +1687,10 @@
             if (run[e.ex] && v > cur + 1e-9) prs[ei + '-' + si] = true;
             if (v > cur) cur = v;
             if (bestE == null || v > bestE) { bestE = v; bestS = s; }
+          } else if (x.hold === 'body' && s.r > 0 && !w.partial) { // a rep PR: more reps than ever with the same band and added weight
+            var bk = repKey(e.ex, s);
+            if (runB[bk] != null && s.r > Math.max(runB[bk], sessB[bk] || 0)) prs[ei + '-' + si] = true;
+            sessB[bk] = Math.max(sessB[bk] || 0, s.r);
           }
           // records: best e1RM; bodyweight by most reps; otherwise heaviest weight, then reps
           var r = st.rec[e.ex], cand = { v: v, s: s, w: w, bw: bwW };
@@ -1673,6 +1702,7 @@
           run[e.ex] = Math.max(run[e.ex] || 0, bestE);
         }
       });
+      Object.keys(sessB).forEach(function (k) { runB[k] = Math.max(runB[k] || 0, sessB[k]); });
       st.pr[w.id] = prs; st.prCount[w.id] = Object.keys(prs).length;
       st.total += kg / 1000;
       if (!st.bestSess || kg > st.bestSess.kg) st.bestSess = { kg: kg, w: w };
@@ -1913,7 +1943,7 @@
       '<div class="stair"><div class="stair-grid" aria-hidden="true">' + ticks.map(function (t) { return '<i style="left:' + (pos(t[1] * 1000) * 100).toFixed(1) + '%"></i>'; }).join('') + '</div>';
     rows.forEach(function (o) {
       var t = o.kg / 1000, right = '';
-      if (o.tiers) { var tr = msTrack(o.tiers, t); right = (tr.passed ? 'Past ' + esc(msShort(tr.passed[0])) : '') + (tr.next ? '<br>Next: <b>' + esc(msShort(tr.next[0], true)) + '</b> · ' + fmtMass(tr.next[2] - t) : ''); }
+      if (o.tiers) { var tr = msTrack(o.tiers, t); right = (tr.passed ? 'Past ' + esc(msShort(tr.passed[0])) : '') + (tr.next ? '<br>Next: <b>' + esc(msShort(tr.next[0], true)) + '</b> · <span class="nw">' + fmtMass(tr.next[2] - t) + ' to go</span>' : ''); }
       else { var nr = msTrack(null, t).passed; right = nr ? 'More than ' + esc(msShort(nr[0])) : ''; }
       var star = stars && o.best;
       h += '<div class="stair-step"><div class="stair-bar" style="width:' + (pos(o.kg) * 100).toFixed(1) + '%"><b class="num">' + (star ? '<span class="star" aria-hidden="true">★</span>' : '') + fmtMass(t) + '</b></div>' +
@@ -1927,7 +1957,7 @@
     var x = o.e && st.EX[o.e.ex], when = (o.w.label ? o.w.label + ', ' : '') + fmtShort(o.w.date);
     if (kind === 'sess') return 'Session ' + when;
     if (kind === 'ex') return esc(x.name) + ' · ' + when;
-    return esc(x.name) + ' ' + numFmt(o.s.w) + ' kg' + (x.hold === 'pair' ? ' × 2' : '') + (kind === 'set' ? ' × ' + o.s.r : '') + ' · ' + when;
+    return esc(x.name) + ' <span class="nw">' + numFmt(o.s.w) + ' kg' + (x.hold === 'pair' ? ' × 2' : '') + (kind === 'set' ? ' × ' + o.s.r : '') + '</span> · ' + when;
   }
   function liftReps(id) { // top of the rep range for this lift in your plan, for turning a target into a set
     var p = S.training && S.training.plan, r = null;
@@ -2043,8 +2073,8 @@
     var r = lensOf({ ws: [w], pr: st.pr, EX: EX }, '0000-00-00', '9999-12-31', null); // this session alone
     if (!r.total) return '';
     var rows = [];
-    if (r.rep) rows.push({ label: 'Heaviest rep', kg: r.rep.v, where: esc(EX[r.rep.e.ex].name) + ' ' + numFmt(r.rep.s.w) + ' kg' + (EX[r.rep.e.ex].hold === 'pair' ? ' × 2' : ''), best: r.rep.v >= A.rep.v - 1e-9, tiers: MS_TIERS.Rep });
-    if (r.set) rows.push({ label: 'Biggest set', kg: r.set.v, where: esc(EX[r.set.e.ex].name) + ' ' + numFmt(r.set.s.w) + ' kg × ' + r.set.s.r, best: r.set.v >= A.set.v - 1e-9, tiers: MS_TIERS.Set });
+    if (r.rep) rows.push({ label: 'Heaviest rep', kg: r.rep.v, where: esc(EX[r.rep.e.ex].name) + ' <span class="nw">' + numFmt(r.rep.s.w) + ' kg' + (EX[r.rep.e.ex].hold === 'pair' ? ' × 2' : '') + '</span>', best: r.rep.v >= A.rep.v - 1e-9, tiers: MS_TIERS.Rep });
+    if (r.set) rows.push({ label: 'Biggest set', kg: r.set.v, where: esc(EX[r.set.e.ex].name) + ' <span class="nw">' + numFmt(r.set.s.w) + ' kg × ' + r.set.s.r + '</span>', best: r.set.v >= A.set.v - 1e-9, tiers: MS_TIERS.Set });
     if (r.ex) rows.push({ label: 'Biggest exercise', kg: r.ex.v, where: esc(EX[r.ex.e.ex].name) + ', ' + r.ex.e.sets.length + ' sets', best: r.ex.v >= A.ex.v - 1e-9 });
     rows.push({ label: 'Whole session', kg: r.total, where: r.sets + ' sets', best: r.total >= A.sess.v - 1e-9, tiers: MS_TIERS.Session });
     return '<section class="card bests"><div class="mhead"><h2 class="section-title">This session’s bests</h2><span class="hint">against all your sessions</span></div>' + stairHTML(rows, r.total, true) +
@@ -2101,7 +2131,9 @@
     if (w.partial) h += '<p class="snote">Only your best sets were recorded for this session.</p>';
     if (w.note) h += '<p class="snote">' + esc(w.note) + '</p>';
     if (st && !w.partial) h += sessionStair(w, st);
-    var prev = w.start || null, timed = false;
+    var prev = w.start || null, timed = false, prevSet = null;
+    // Sets logged live carry the real rest (stored on the set before it) and how long the set took
+    var live = w.entries.some(function (e) { return e.sets.some(function (s) { return s.rest != null || s.setTime != null; }); });
     w.entries.forEach(function (e, ei) {
       var x = EX[e.ex] || { name: e.ex, hold: 'barbell' }, t = entryKg(e, EX, bodyFor(w.date));
       var how = [];
@@ -2114,7 +2146,15 @@
         var wt = x.hold === 'body' ? (s.w > 0 ? '+' + numFmt(s.w) + ' kg' : s.band ? esc(s.band) + ' band' : 'Bodyweight') : numFmt(s.w) + ' kg';
         if (x.hold === 'body' && s.w > 0 && s.band) wt += ' · ' + esc(s.band) + ' band';
         var v = x.hold === 'body' ? null : e1(s.w, s.r), tm = '';
-        if (s.at) { timed = true; tm = hm(s.at); if (prev) { var g = Math.round((new Date(s.at) - new Date(prev)) / 1000); if (g >= 0 && g < 3600) tm += ' · +' + Math.floor(g / 60) + ':' + pad(g % 60); } prev = s.at; }
+        if (s.at) {
+          timed = true; tm = hm(s.at);
+          if (live) {
+            if (prevSet && prevSet.rest != null) tm += ' · rest ' + mmss(prevSet.rest) + (prevSet.restSkipped ? ' (cut short)' : '');
+            if (s.setTime != null) tm += ' · set ' + mmss(s.setTime);
+          } else if (prev) { var g = Math.round((new Date(s.at) - new Date(prev)) / 1000); if (g >= 0 && g < 3600) tm += ' · +' + Math.floor(g / 60) + ':' + pad(g % 60); }
+          prev = s.at;
+        }
+        prevSet = s;
         h += '<div class="set"><span class="n num">' + (i + 1) + '</span><span class="wr num">' + wt + ' × ' + s.r + (prs[ei + '-' + i] ? '<span class="prtag">PR</span>' : '') + '</span><span class="tm num">' + (v != null ? 'e1RM ' + f1(v) : '') + '</span>' +
           (s.note ? '<span class="note">' + esc(s.note) + '</span>' : '') + (tm ? '<span class="note when num">' + tm + '</span>' : '') + '</div>';
       });
@@ -2122,8 +2162,9 @@
     });
     var foot = [];
     if (w.source === 'notes') foot.push('From your notes' + (w.importedAt ? ', imported ' + fmtShort(w.importedAt) : '') + '.');
-    else if (w.source) foot.push('From ' + esc(w.source) + (w.importedAt ? ', imported ' + fmtShort(w.importedAt) : '') + '.');
-    if (timed) foot.push('Times are when each set was logged (' + hm(w.start || w.entries[0].sets[0].at) + '–' + hm(w.end || prev) + '). The gap since the one before includes doing the set, not just resting.');
+    else if (w.source && w.source !== 'Terrapin') foot.push('From ' + esc(w.source) + (w.importedAt ? ', imported ' + fmtShort(w.importedAt) : '') + '.');
+    if (timed && live) foot.push('Logged live (' + hm(w.start || w.entries[0].sets[0].at) + '–' + hm(w.end || prev) + '). Times are when each set was logged. Rest is your rest timer, marked if you cut it short. Set runs from the timer ending to logging the set, so it includes getting set up.');
+    else if (timed) foot.push('Times are when each set was logged (' + hm(w.start || w.entries[0].sets[0].at) + '–' + hm(w.end || prev) + '). The gap since the one before includes doing the set, not just resting.');
     foot.push('e1RM is your estimated one-rep max, worked out from sets of 15 reps or fewer.');
     h += '<p class="hint page-note">' + foot.join(' ') + '</p>';
     return h;
@@ -2167,7 +2208,9 @@
     var allTop = lt.e.sets.every(function (s) { return s.w < s1.w || s.r >= hi; }) && s1.r >= hi;
     if (s1.r >= hi) {
       var nw = Math.round((s1.w + slotStep(sl, x)) * 100) / 100, est = e1(s1.w, s1.r), rr = est ? Math.floor(30 * (est / nw - 1)) + 1 : lo;
-      return { w: nw, r: Math.max(lo, Math.min(hi, rr)), up: true, why: (allTop ? 'You got <b>' + hi + ' reps on every set</b>' : 'You hit <b>' + s1.r + ' reps</b> on your first set') + ' last time, the top of ' + lo + '–' + hi + ', so try <b>' + numFmt(nw) + ' kg</b> today.' };
+      var beat = Math.max(lo, Math.min(hi, rr));
+      return { w: nw, r: hi, beat: beat, up: true, why: (allTop ? 'You got <b>' + hi + ' reps on every set</b>' : 'You hit <b>' + s1.r + ' reps</b> on your first set') + ' last time, the top of ' + lo + '–' + hi + ', so try <b>' + numFmt(nw) + ' kg</b> today. ' +
+        (beat < hi ? '<b>' + beat + ' reps</b> beats last time; <b>' + hi + '</b> moves you up again.' : 'Aim for <b>' + hi + ' reps</b>.') };
     }
     return { w: s1.w, r: Math.min(hi, s1.r + 1), up: false, why: 'Same weight as last time. Aim for <b>' + Math.min(hi, s1.r + 1) + ' reps</b> on your first set (last time ' + s1.r + ').' };
   }
@@ -2200,8 +2243,9 @@
     var now = Date.now();
     if (a.rest && restLeft(a, now) <= 0) {
       settleRest(a, now, false); save();
-      var here = screen === 'home' && S.ui.section === 'gym';
+      var here = screen === 'home' && S.ui.section === 'gym', quiet = allPlannedDone(a);
       if (here) render();
+      if (quiet) return; // nothing planned next, so no need to call you back
       if (here && document.visibilityState === 'visible') flash(); else a.flashOnReturn = true;
       return;
     }
@@ -2255,7 +2299,7 @@
     try { return gymStats(); } finally { T.workouts = keep; }
   }
   function logSet() {
-    var a = training().active, en = a.entries[a.cur], x = exMap()[en.ex], d = a.draft || {}, now = Date.now();
+    var a = training().active, en = a.entries[a.cur], x = exMap()[en.ex], d = a.draft || draftFor(a, a.cur), now = Date.now();
     var w = +d.w, r = Math.round(+d.r); if (!(r > 0) || !(w >= 0) || isNaN(w)) { toast('Enter the weight and reps first', 'err'); return; }
     var before = statsWith(a);
     if (a.rest) { settleRest(a, now, true); a.go = null; } // logged during rest: we can't know when the set began
@@ -2268,28 +2312,8 @@
     var v = x.hold === 'body' ? null : e1(w, r), wid = a.id, ei = a.entries.indexOf(en);
     var wIdx = 0; asWorkout(a).entries.forEach(function (e, k) { if (e.ex === en.ex && e.slot === en.slot) wIdx = k; });
     var isPr = after.pr[wid] && after.pr[wid][wIdx + '-' + si];
-    if (isPr) { var prevBest = 0; (before.series[en.ex] || []).forEach(function (p) { if (p.v > prevBest) prevBest = p.v; }); var bwT = x.hold === 'barbell' ? bwOn(todayISO()) : null; pop('pr', 'New personal record', x.name + ' ' + numFmt(w) + ' kg × ' + r, 'e1RM ' + f1(v) + ' kg' + (bwT ? ' · ' + x2(v / bwT) + ' bodyweight' : ', up from ' + f1(prevBest))); }
-    // Milestones newly unlocked by this set
-    MILESTONES.forEach(function (m) { if (after.unlock[m[0]] && !before.unlock[m[0]]) {
-      var tier = m[1] === 'Rep' ? 'one rep' : m[1] === 'Set' ? 'one set' : m[1] === 'Session' ? 'this session' : 'all time';
-      var nx = msTrack(MS_TIERS[msTierKey(m[1])], m[2] + 1e-9).next;
-      pop('ms', 'Milestone unlocked · ' + tier, m[0], 'That’s ' + fmtMass(m[2]) + '.' + (nx ? ' Next: ' + nx[0] + '.' : ''));
-    } });
-    // Bodyweight milestones newly reached
-    Object.keys(after.bwMs).forEach(function (b) {
-      var A = after.bwMs[b].unlock, B = before.bwMs[b] ? before.bwMs[b].unlock : {};
-      BW_STEPS.forEach(function (k) { if (A[k] && !B[k]) {
-        var nk = BW_STEPS[BW_STEPS.indexOf(k) + 1];
-        pop('ms', 'Milestone unlocked · × bodyweight', bwTitle(k, b), numFmt(A[k].s.w) + ' kg on the bar at ' + f1(A[k].bw) + ' kg.' + (nk ? ' Next: ' + bwStep(nk) + ', ' + f1(nk * A[k].bw) + ' kg.' : ''));
-      } });
-    });
-    // Strength levels newly reached
-    Object.keys(after.lvl).forEach(function (b) {
-      var A = after.lvl[b].unlock, B = before.lvl[b] ? before.lvl[b].unlock : {};
-      [0, 1, 2, 3, 4].forEach(function (k) { if (A[k] && !B[k]) {
-        pop('lv', 'Level up · ' + BIG[b].toLowerCase(), LEVELS[k] + ' ' + liftWho(b), levelMean(k) + '. e1RM ' + f1(A[k].e1) + ' kg at ' + f1(A[k].bw) + ' kg.' + (k < 4 ? ' Next: ' + LEVELS[k + 1] + ', ' + Math.round(stdAt(b, A[k].bw)[k + 1]) + ' kg.' : ''));
-      } });
-    });
+    if (isPr && v == null) pop('pr', 'New personal record', x.name + ' · ' + r + ' reps', 'Most reps ever with ' + repWhat(x, en.sets[si]) + ', up from ' + before.repBest[repKey(en.ex, en.sets[si])] + '.');
+    else if (isPr) { var prevBest = 0; (before.series[en.ex] || []).forEach(function (p) { if (p.v > prevBest) prevBest = p.v; }); var bwT = x.hold === 'barbell' ? bwOn(todayISO()) : null; pop('pr', 'New personal record', x.name + ' ' + numFmt(w) + ' kg × ' + r, 'e1RM ' + f1(v) + ' kg' + (bwT ? ' · ' + x2(v / bwT) + ' bodyweight' : ', up from ' + f1(prevBest))); }
     // Rest, then on to the next set (or the next exercise)
     var sd = en.slotDef, planned = sd ? sd.sets : 3;
     a.rest = { start: now, end: now + ((sd && sd.rest) || 90) * 1000, ei: ei, si: si };
@@ -2307,8 +2331,44 @@
     var w = asWorkout(a, a.entries.reduce(function (m, en) { var s = en.sets[en.sets.length - 1]; return s && Date.parse(s.at) > m ? Date.parse(s.at) : m; }, Date.parse(a.start)));
     T.active = null; keepAwake(false); stopTick();
     if (!w.entries.length) { save(); render(); toast('Nothing logged, so nothing saved'); return; }
-    T.workouts.push(w); T.justDone = w.id; save(); render(); window.scrollTo(0, 0);
+    T.workouts.push(w); T.justDone = w.id;
+    T.reveal = sessionUnlocks(w, gymStats()).length ? { wid: w.id, i: 0 } : null;
+    save(); render(); window.scrollTo(0, 0);
   }
+  // Everything a session unlocked first: milestones, bodyweight steps, then strength levels
+  function sessionUnlocks(w, st) {
+    var out = [], mine = function (o) { return o && o.w && o.w.id === w.id; };
+    MILESTONES.forEach(function (m) {
+      var b = st.unlockBy[m[0]]; if (st.unlock[m[0]] !== w.date || !mine(b)) return;
+      var tier = m[1] === 'Rep' ? 'one rep' : m[1] === 'Set' ? 'one set' : m[1] === 'Session' ? 'this session' : 'all time';
+      var nx = msTrack(MS_TIERS[msTierKey(m[1])], m[2] + 1e-9).next;
+      out.push({ ic: 'trophy', kick: 'Milestone unlocked · ' + tier, title: m[0], sub: 'That’s ' + fmtMass(m[2]) + '.', next: nx ? 'Next: ' + nx[0] + '.' : '', nt: nx && nx[0], line: tier.charAt(0).toUpperCase() + tier.slice(1) + ' · ' + fmtMass(m[2]) });
+    });
+    Object.keys(st.bwMs).forEach(function (b) {
+      var A = st.bwMs[b].unlock;
+      BW_STEPS.forEach(function (k) { if (!mine(A[k])) return; var nk = BW_STEPS[BW_STEPS.indexOf(k) + 1];
+        out.push({ ic: 'medal', kick: 'Milestone unlocked · × bodyweight', title: bwTitle(k, b), sub: numFmt(A[k].s.w) + ' kg on the bar at ' + f1(A[k].bw) + ' kg' + (A[k].s.at ? ' · ' + hm(A[k].s.at) : '') + '.', next: nk ? 'Next: ' + bwStep(nk) + ', ' + f1(nk * A[k].bw) + ' kg.' : '', nt: nk && bwTitle(nk, b), line: '× bodyweight · ' + numFmt(A[k].s.w) + ' kg at ' + f1(A[k].bw) + ' kg' });
+      });
+    });
+    Object.keys(st.lvl).forEach(function (b) {
+      var A = st.lvl[b].unlock;
+      [0, 1, 2, 3, 4].forEach(function (k) { if (!mine(A[k])) return;
+        out.push({ ic: 'medal', kick: 'Level up · ' + BIG[b].toLowerCase(), title: LEVELS[k] + ' ' + liftWho(b), sub: levelMean(k) + '. e1RM ' + f1(A[k].e1) + ' kg at ' + f1(A[k].bw) + ' kg.', next: k < 4 ? 'Next: ' + LEVELS[k + 1] + ', ' + Math.round(stdAt(b, A[k].bw)[k + 1]) + ' kg.' : '', nt: k < 4 && LEVELS[k + 1] + ' ' + liftWho(b), line: 'Level up · ' + levelMean(k).toLowerCase() });
+      });
+    });
+    var got = {}; out.forEach(function (u) { got[u.title] = 1; });
+    out.forEach(function (u) { if (u.nt && got[u.nt]) u.next = ''; }); // don't point to the next one when this session got that too
+    return out;
+  }
+  function revealCard(list, i) {
+    var u = list[i];
+    return '<div class="reveal" data-act="revealNext" role="dialog" aria-modal="true" aria-label="Unlocked this session"><div class="rc"><button type="button" class="x" data-act="revealClose" aria-label="Close">✕</button>' +
+      '<div class="big">' + I[u.ic] + '</div><span class="k">' + esc(u.kick) + '</span><h2>' + esc(u.title) + '</h2><p>' + esc(u.sub) + '</p>' + (u.next ? '<p class="hint">' + esc(u.next) + '</p>' : '') + '</div>' +
+      (list.length > 1 ? '<div class="dots">' + list.map(function (_, k) { return '<i' + (k === i ? ' class="on"' : '') + '></i>'; }).join('') + '</div>' : '') +
+      '<button type="button" class="btn" data-act="revealNext">' + (i < list.length - 1 ? 'Next' : 'See your session') + '</button>' +
+      (list.length > 1 ? '<span class="hint">' + (i + 1) + ' of ' + list.length + ' · tap anywhere for the next</span>' : '') + '</div>';
+  }
+  function allPlannedDone(a) { return !a.addExtra && plannedLeft(a) === 0; }
   function plannedLeft(a) { return a.entries.reduce(function (n, e) { return n + Math.max(0, ((e.slotDef && e.slotDef.sets) || 0) - e.sets.length); }, 0); }
 
   // ----- live screens -----
@@ -2341,20 +2401,47 @@
     if (a.rest) {
       var r = a.rest, left = restLeft(a, Date.now()), C = 2 * Math.PI * 100, en = a.entries[r.ei], s = en.sets[r.si], nxEn = a.entries[a.cur], dft = a.draft || {};
       var nxP = (nxEn.slotDef && nxEn.slotDef.sets) || 3, nxX = exMap()[nxEn.ex];
-      h += '<section class="card rest"><span class="hint">Rest</span><div class="rring"><svg viewBox="0 0 220 220" aria-hidden="true"><circle cx="110" cy="110" r="100" class="track"/><circle cx="110" cy="110" r="100" class="prog" data-ring data-c="' + C.toFixed(1) + '" stroke-dasharray="' + C.toFixed(1) + '" style="stroke-dashoffset:' + (C * (1 - left / (r.end - r.start))).toFixed(1) + '"/></svg>' +
+      var quiet = allPlannedDone(a), k = nxEn.sets.length;
+      h += '<section class="card rest' + (quiet ? ' met' : '') + '"><span class="hint">Rest</span><div class="rring"><svg viewBox="0 0 220 220" aria-hidden="true"><circle cx="110" cy="110" r="100" class="track"/><circle cx="110" cy="110" r="100" class="prog" data-ring data-c="' + C.toFixed(1) + '" stroke-dasharray="' + C.toFixed(1) + '" style="stroke-dashoffset:' + (C * (1 - left / (r.end - r.start))).toFixed(1) + '"/></svg>' +
         '<div class="in"><span class="t num" data-left>' + mmss(Math.ceil(left / 1000)) + '</span><span class="hint num">of ' + mmss(Math.round((r.end - r.start) / 1000)) + '</span></div></div>' +
-        '<div class="justdid"><span>' + esc(exMap()[en.ex].name.split(' ').slice(-1)[0]) + ' set ' + (r.si + 1) + ' · <b class="num">' + setText(exMap()[en.ex], s) + '</b></span>' + (s.setTime != null ? '<span>Set time <b class="num">' + mmss(s.setTime) + '</b></span>' : '') + '</div>' +
-        '<div class="rbtns"><button type="button" data-act="restAdj" data-v="-30">−30s</button><button type="button" data-act="restAdj" data-v="30">+30s</button><button type="button" class="sk" data-act="restSkip">Skip rest</button></div>' +
-        '<div class="nextup"><span class="hint">Up next</span><b>' + esc(nxX.name) + ', set ' + (nxEn.sets.length + 1) + ' of ' + Math.max(nxP, nxEn.sets.length + 1) + '</b><span class="hint num">' + setText(nxX, { w: dft.w, r: dft.r, band: dft.band }) + (nxEn.lt && nxEn.lt.e.sets[nxEn.sets.length] ? ' · last time ' + setText(nxX, nxEn.lt.e.sets[nxEn.sets.length]) : '') + '</span></div></section>' +
+        '<div class="justdid"><span>' + esc(exMap()[en.ex].name.split(' ').slice(-1)[0]) + ' set ' + (r.si + 1) + ' · <b class="num">' + setText(exMap()[en.ex], s) + '</b></span>' + (s.setTime != null ? '<span>Set time <b class="num">' + mmss(s.setTime) + '</b></span>' : '') + '</div>';
+      if (quiet) {
+        var tot = a.entries.reduce(function (m, e) { return m + e.sets.length; }, 0);
+        h += '<div class="alldone"><b>✓ Every planned set done</b><span class="hint">' + tot + ' sets · ' + Math.round((Date.now() - new Date(a.start)) / 60000) + ' min. The timer keeps going in case you want one more.</span></div>' +
+          '<button type="button" class="btn" data-act="finishSess" data-v="now">Finish session</button><button type="button" class="btn secondary" data-act="extraSet">Add another set</button></section>';
+        return h;
+      }
+      h += '<div class="rbtns"><button type="button" data-act="restAdj" data-v="-30">−30s</button><button type="button" data-act="restAdj" data-v="30">+30s</button><button type="button" class="sk" data-act="restSkip">Skip rest</button></div>' +
+        '<div class="nextup"><div class="nh"><span class="hint">Up next' + (nxEn !== en ? ' · new exercise' : '') + '</span><span class="hint num">' + (k < nxP ? 'set ' + (k + 1) + ' of ' + nxP : 'extra set ' + (k + 1) + ' · ' + nxP + ' planned') + '</span></div><b>' + esc(nxX.name) + '</b>';
+      if (k === 0 && nxEn.lt) { var sg = suggestFirst(nxEn.slotDef, nxX, { e: nxEn.lt.e }); if (sg) h += '<p class="sugg"><span aria-hidden="true">' + (sg.up ? '↑' : '→') + '</span><span>' + sg.why + '</span></p>'; }
+      h += cmpTable(a, a.cur, 'rest') + '</div></section>' +
         '<p class="hint page-note">The screen flashes when your rest is over. The timer keeps counting if you lock your phone or switch apps.</p>';
       return h;
     }
     return h + exerciseCard(a);
   }
   function setText(x, s) { return x.hold === 'body' ? (s.w > 0 ? '+' + numFmt(s.w) + ' kg' : s.band ? esc(s.band) + ' band' : 'Bodyweight') + ' × ' + s.r : numFmt(s.w) + ' kg × ' + s.r; }
+  function cmpTable(a, ei, mode) {
+    var en = a.entries[ei], x = exMap()[en.ex], sd = en.slotDef || { sets: 3 }, n = en.sets.length, planned = sd.sets, lt = en.lt, lts = lt ? lt.e.sets : [];
+    var adding = n < planned || a.addExtra || mode === 'rest', d = a.draft || draftFor(a, ei);
+    var rows = Math.max(planned, n + (adding ? 1 : 0), lts.length);
+    var h = '<div class="cmp" role="table"><span class="h" role="columnheader">Set</span><span class="h" role="columnheader">' + (lt ? 'Last time (' + (lt.same ? esc(lt.label) : 'in ' + esc(lt.label)) + ')' : 'Last time') + '</span><span class="h" role="columnheader">Today</span>';
+    for (var i = 0; i < rows; i++) {
+      var l = lts[i], t = en.sets[i], cls = '', tx = '–', nx = '';
+      if (t) { tx = setText(x, t); var et = e1(t.w, t.r), el = l && e1(l.w, l.r); var bt = l && (x.hold === 'body' || et == null || el == null ? (t.w > l.w || (t.w === l.w && t.r > l.r)) : et > el + 1e-9); cls = bt ? 'td up' : 'td'; }
+      else if (i === n && adding) {
+        nx = ' nxrow';
+        if (mode === 'rest') { tx = setText(x, { w: d.w, r: d.r, band: d.band }); cls = 'td nx'; }
+        else { tx = i >= planned ? 'extra' : 'now'; cls = 'td cur'; }
+      }
+      h += '<span class="n num' + nx + '">' + (i + 1) + '</span><span class="lt num' + nx + '">' + (l ? setText(x, l) : '–') + '</span>' +
+        (t ? '<button type="button" class="' + cls + ' num" data-act="editSet" data-ei="' + ei + '" data-i="' + i + '" aria-label="Set ' + (i + 1) + ': ' + tx + '. Edit">' + tx + (t.note ? ' <span class="hint">✎</span>' : '') + '</button>' : '<span class="' + (cls || 'td muted') + nx + ' num">' + tx + '</span>');
+    }
+    return h + '</div>';
+  }
   function exerciseCard(a) {
     var en = a.entries[a.cur], x = exMap()[en.ex], sd = en.slotDef || { sets: 3, lo: 8, hi: 12, rest: 90 }, n = en.sets.length, planned = sd.sets, done = n >= planned, d = a.draft || draftFor(a, a.cur);
-    var lt = en.lt, lts = lt ? lt.e.sets : [], rows = Math.max(planned, n + (done ? 0 : 1), lts.length);
+    var lt = en.lt;
     var h = '<section class="card exnow' + (done ? ' met' : '') + '"><div class="mhead"><span class="hint">Exercise ' + (a.cur + 1) + ' of ' + a.entries.length + ' · ' + mmss(sd.rest || 90) + ' rest</span><span class="hint num">' + (done ? '✓ ' : '') + n + ' of ' + planned + ' sets</span></div>' +
       '<h2 class="ex-title">' + esc(x.name) + '</h2><p class="hint">' + sd.sets + ' × ' + sd.lo + (sd.hi !== sd.lo ? '–' + sd.hi : '') + (x.hold === 'pair' ? ' · weight per dumbbell' : '') + (x.perSide ? ' · reps per side' : '') + (en.lt && en.lt.bar ? ' · includes ' + numFmt(en.lt.bar) + ' kg bar' : '') + '</p>';
     if (a.go && !a.rest && n < planned + 2) h += '<p class="restover num">Rest over · <span data-over>' + mmss(Math.floor((Date.now() - a.go) / 1000)) + '</span> ago</p>';
@@ -2365,35 +2452,29 @@
       if (stL && stL.best) { var lvN = levelOf(stL.best.e1, stdAt(bg, bwT)); if (lvN.next) { var tg = targetSet(lvN.next, Math.min(12, sd.hi || 8)), nm = LEVELS[lvN.i + 1];
         h += '<p class="sugg alt"><span aria-hidden="true">★</span><span><b>' + numFmt(tg.w) + ' kg × ' + tg.r + '</b> would make you ' + (/^[AEI]/.test(nm) ? 'an ' : 'a ') + nm + ' ' + liftWho(bg) + ': ' + levelMean(lvN.i + 1).toLowerCase() + '. You’re ' + Math.round(lvN.frac * 100) + '% of the way there.</span></p>'; } }
     }
-    h += '<div class="cmp" role="table"><span class="h" role="columnheader">Set</span><span class="h" role="columnheader">' + (lt ? 'Last time (' + (lt.same ? esc(lt.label) : 'in ' + esc(lt.label)) + ')' : 'Last time') + '</span><span class="h" role="columnheader">Today</span>';
-    for (var i = 0; i < rows; i++) {
-      var l = lts[i], t = en.sets[i], cls = '', tx = '–';
-      if (t) { tx = setText(x, t); var et = e1(t.w, t.r), el = l && e1(l.w, l.r); var bt = l && (x.hold === 'body' || et == null || el == null ? (t.w > l.w || (t.w === l.w && t.r > l.r)) : et > el + 1e-9); cls = bt ? 'td up' : 'td'; }
-      else if (i === n && !done) { tx = 'now'; cls = 'td cur'; }
-      h += '<span class="n num">' + (i + 1) + '</span><span class="lt num">' + (l ? setText(x, l) : '–') + '</span>' +
-        (t ? '<button type="button" class="' + cls + ' num" data-act="editSet" data-i="' + i + '" aria-label="Set ' + (i + 1) + ': ' + tx + '. Edit">' + tx + (t.note ? ' <span class="hint">✎</span>' : '') + '</button>' : '<span class="' + (cls || 'td muted') + ' num">' + tx + '</span>');
-    }
-    h += '</div>';
+    if (done && a.addExtra) h += '<span class="xtra">Extra set · ' + planned + ' ' + (planned === 1 ? 'was' : 'were') + ' planned</span>';
+    h += cmpTable(a, a.cur, 'card');
     if (done && !a.addExtra) {
       var nx = nextUnfinished(a, a.cur);
-      h += '<p class="metline">All ' + planned + ' planned sets done.</p>' + (nx != null ? '<button type="button" class="btn" data-act="gotoEx" data-i="' + nx + '">Next: ' + esc(exMap()[a.entries[nx].ex].name) + '</button>' : '<button type="button" class="btn" data-act="finishSess">Finish session</button>') +
+      h += '<p class="metline">All ' + planned + ' planned sets done.</p>' + (nx != null ? '<button type="button" class="btn" data-act="gotoEx" data-i="' + nx + '">Next: ' + esc(exMap()[a.entries[nx].ex].name) + '</button>' : '<button type="button" class="btn" data-act="finishSess" data-v="now">Finish session</button>') +
         '<button type="button" class="btn secondary" data-act="extraSet">Add another set</button></section>';
       return h;
     }
     var step = slotStep(sd, x);
-    h += '<div class="inputs"><label class="stepper"><span class="lab">' + (x.hold === 'body' ? 'Added weight' : 'Weight') + '</span><span class="box"><button type="button" data-act="bump" data-k="w" data-v="-' + step + '" aria-label="Less weight">−</button>' +
-      '<input class="val num" inputmode="decimal" data-draft="w" value="' + numFmt(d.w || 0) + '" aria-label="Weight in kg"><span class="unit">kg</span><button type="button" data-act="bump" data-k="w" data-v="' + step + '" aria-label="More weight">+</button></span></label>' +
+    h += '<div class="inputs"><label class="stepper"><span class="lab">' + (x.hold === 'body' ? 'Added weight' : 'Weight') + ', kg</span><span class="box"><button type="button" data-act="bump" data-k="w" data-v="-' + step + '" aria-label="Less weight">−</button>' +
+      '<input class="val num" inputmode="decimal" data-draft="w" value="' + numFmt(d.w || 0) + '" aria-label="Weight in kg"><button type="button" data-act="bump" data-k="w" data-v="' + step + '" aria-label="More weight">+</button></span></label>' +
       '<label class="stepper"><span class="lab">Reps' + (x.perSide ? ' each side' : '') + '</span><span class="box"><button type="button" data-act="bump" data-k="r" data-v="-1" aria-label="Fewer reps">−</button><input class="val num" inputmode="numeric" data-draft="r" value="' + (d.r || 0) + '" aria-label="Reps"><button type="button" data-act="bump" data-k="r" data-v="1" aria-label="More reps">+</button></span></label></div>';
     if (d.band) h += '<p class="hint">' + esc(d.band) + ' band, as last time</p>';
     h += a.noteOpen ? '<textarea class="setnote" data-draft="note" rows="2" placeholder="How did that set feel?">' + esc(d.note || '') + '</textarea>' : '<button type="button" class="notein" data-act="noteOpen">+ Add a note</button>';
-    h += '<button type="button" class="btn logbtn" data-act="logSet">Log set ' + (n + 1) + '</button></section>';
+    h += '<button type="button" class="btn logbtn" data-act="logSet">Log ' + (n >= planned ? 'extra ' : '') + 'set ' + (n + 1) + '</button></section>';
     return h;
   }
   function viewDone(w, st) {
     var EX = exMap(), kg = sessKg(w, EX), prs = st.pr[w.id] || {}, nPr = Object.keys(prs).length;
     var prev = st.ws.filter(function (x) { return x.workout === w.workout && x.id !== w.id && !x.partial && x.date <= w.date; }).pop();
     var mins = Math.round((new Date(w.end) - new Date(w.start)) / 60000), rests = [];
-    w.entries.forEach(function (e) { e.sets.forEach(function (s) { if (s.rest != null) rests.push(s.rest); }); });
+    var lastAt = ''; w.entries.forEach(function (e) { e.sets.forEach(function (s) { if ((s.at || '') > lastAt) lastAt = s.at; }); });
+    w.entries.forEach(function (e) { e.sets.forEach(function (s) { if (s.rest != null && s.at !== lastAt) rests.push(s.rest); }); }); // the rest after your final set isn't followed by one
     var planned = 0, pw = planW(w.workout); if (pw) pw.slots.forEach(function (sl) { planned += sl.sets; });
     var allDone = planned && sessSets(w) >= planned;
     var name = S.profile && S.profile.name ? ', ' + esc(S.profile.name) : '';
@@ -2405,14 +2486,18 @@
       h += '<section class="card"><div class="mhead"><h2 class="section-title">Records</h2><span class="hint">' + nPr + (nPr === 1 ? ' PR' : ' PRs') + '</span></div><div class="recs">';
       var seen = {};
       Object.keys(prs).forEach(function (k) { var p = k.split('-'), e = w.entries[+p[0]], s = e.sets[+p[1]], x = EX[e.ex]; seen[e.ex] = { x: x, s: s, n: seen[e.ex] ? seen[e.ex].n + 1 : 1 }; });
-      Object.keys(seen).forEach(function (id) { var o = seen[id]; h += '<div class="rec"><b>' + esc(o.x.name) + '</b><span class="r num">' + f1(e1(o.s.w, o.s.r)) + '</span><span class="hint num">' + numFmt(o.s.w) + ' kg × ' + o.s.r + (o.n > 1 ? ' · beat it ' + o.n + ' times' : '') + '</span><span class="hint rd">e1RM, kg</span></div>'; });
+      Object.keys(seen).forEach(function (id) { var o = seen[id], body = o.x.hold === 'body';
+        h += '<div class="rec"><b>' + esc(o.x.name) + '</b><span class="r num">' + (body ? o.s.r : f1(e1(o.s.w, o.s.r))) + '</span><span class="hint num">' + (body ? setText(o.x, o.s) : numFmt(o.s.w) + ' kg × ' + o.s.r) + (o.n > 1 ? ' · beat it ' + o.n + ' times' : '') + '</span><span class="hint rd">' + (body ? 'reps, ' + esc(repWhat(o.x, o.s)) : 'e1RM, kg') + '</span></div>'; });
       h += '</div></section>';
     }
-    var got = MILESTONES.filter(function (m) { return st.unlock[m[0]] === w.date; });
-    if (got.length) h += '<section class="card"><div class="mhead"><h2 class="section-title">Unlocked today</h2><span class="hint">' + got.length + '</span></div><p>' + got.map(function (m) { return '<b>' + esc(m[0]) + '</b>'; }).join(', ') + '</p></section>';
+    var got = sessionUnlocks(w, st);
+    if (got.length) h += '<section class="card"><div class="mhead"><h2 class="section-title">Unlocked ' + (w.date === todayISO() ? 'today' : 'this session') + '</h2><span class="hint">' + got.length + '</span></div><div class="unl">' +
+      got.map(function (u) { return '<div><span class="ic">' + I[u.ic] + '</span><span class="t"><b>' + esc(u.title) + '</b><span>' + esc(u.line) + '</span></span></div>'; }).join('') + '</div></section>';
     h += sessionStair(w, st);
     h += '<section class="card"><div class="mhead"><h2 class="section-title">How it felt</h2><span class="hint">optional</span></div><textarea class="setnote" data-change="sessNote" data-id="' + esc(w.id) + '" rows="3" placeholder="A note for the whole session">' + esc(w.note || '') + '</textarea></section>' +
       '<button type="button" class="btn" data-act="doneOk">Done</button>';
+    var rv = training().reveal;
+    if (rv && rv.wid === w.id && got[rv.i]) h += revealCard(got, rv.i);
     return h;
   }
 
@@ -2459,8 +2544,9 @@
       var p = training().plan; if (!p) return;
       sheet('Which session?', '<div class="picklist">' + p.workouts.map(function (pw) { var L = sessionLabel(pw.id); return '<button type="button" class="pickrow" data-pick="' + esc(pw.id) + '"><span>Session ' + esc(L.label) + ' · ' + esc(pw.title || '') + '</span><span class="hint">' + pw.slots.length + ' exercises</span></button>'; }).join('') + '</div>', { list: true, onPick: startSession });
     },
-    finishSess: function () {
+    finishSess: function (el) {
       var a = training().active; if (!a) return;
+      if (el && el.dataset.v === 'now' && !plannedLeft(a)) { finishSession(); return; } // the big button once everything's done: no need to ask
       var left = plannedLeft(a), logged = a.entries.reduce(function (n, e) { return n + e.sets.length; }, 0);
       var discard = function () { if (!logged || confirm('Delete this session and the ' + logged + ' sets in it?')) { training().active = null; keepAwake(false); stopTick(); save(); render(); window.scrollTo(0, 0); } };
       if (!logged) { sheet('Leave ' + a.label + '?', '<p>Nothing’s been logged yet, so nothing will be saved.</p>', { ok: 'Leave session', onOk: discard }); return; }
@@ -2487,7 +2573,9 @@
           st.w = w; st.r = r; if (n) st.note = n; else delete st.note; save(); render();
         }, alt: 'Delete set', onAlt: function () { en.sets.splice(i, 1); if (a.rest && a.rest.ei === a.cur && a.rest.si >= i) a.rest = null; a.draft = draftFor(a, a.cur); save(); render(); } });
     },
-    doneOk: function () { training().justDone = null; save(); render(); window.scrollTo(0, 0); },
+    doneOk: function () { training().justDone = null; training().reveal = null; save(); render(); window.scrollTo(0, 0); },
+    revealNext: function () { var T = training(), rv = T.reveal; if (!rv) return; rv.i++; var w = T.workouts.filter(function (x) { return x.id === rv.wid; })[0]; if (!w || rv.i >= sessionUnlocks(w, gymStats()).length) T.reveal = null; save(); render(); },
+    revealClose: function () { training().reveal = null; save(); render(); },
     bestWin: function (el) { S.ui.bestWin = el.dataset.v; save(); render(); var b = document.querySelector('[data-act=bestWin][data-v="' + el.dataset.v + '"]'); if (b) b.focus({ preventScroll: true }); },
     bestEx: function () {
       var st = gymStats(), o = exOrder(st), ids = o.plan.concat(o.rest), cur = S.ui.bestEx || '';
@@ -2519,7 +2607,7 @@
       captureSetup();
       if (!validKg(form.kg)) { toast('Enter your weight today', 'err'); return; }
       if (form.target != null && !validKg(form.target)) { toast('That goal weight doesn’t look right', 'err'); return; }
-      S.profile = { name: form.name, units: form.units, goal: form.goal, target: form.goal === 'track' ? null : form.target, pace: form.pace, tol: form.tol || 1 };
+      S.profile = { name: form.name, units: form.units, goal: form.goal, target: form.goal === 'track' ? null : form.target, pace: form.pace, tol: form.tol || 1, since: todayISO() };
       S.gym = !!form.gym; S.ui.section = 'weight';
       upsert(todayISO(), form.kg); form = null; save(); go('home');
     },
@@ -2539,7 +2627,7 @@
     info: function () { sheet('What’s your trend?', '<p>Your estimated true weight: a smoothed average of your weigh-ins that gives recent days more say.</p><p>Daily weight bounces around with water, salt and food, so a single day tells you little. The trend moves slowly and shows where you’re really heading.</p>'); },
     units: function (el) { S.profile.units = el.dataset.v; save(); render(); },
     goal: function (el) {
-      var was = S.profile.goal; S.profile.goal = el.dataset.v;
+      var was = S.profile.goal; S.profile.goal = el.dataset.v; if (was !== el.dataset.v) S.profile.since = todayISO();
       if (was !== el.dataset.v) S.profile.target = null; // a goal weight means something different in each mode, so switching clears it
       if (el.dataset.v === 'lose' || el.dataset.v === 'gain') S.profile.pace = clampPace(el.dataset.v, S.profile.pace);
       save(); render();
@@ -2547,7 +2635,7 @@
     saveGoal: function () {
       var kg = readW('s-goal');
       if (kg != null && !validKg(kg)) { toast('That goal weight doesn’t look right', 'err'); return; }
-      S.profile.target = kg; save(); render();
+      if (kg !== S.profile.target) S.profile.since = todayISO(); S.profile.target = kg; save(); render();
       toast(S.profile.goal === 'maintain' ? (kg == null ? 'Range cleared' : 'Range saved') : (kg == null ? 'Goal weight cleared' : 'Goal saved'), 'ok');
     },
     foodFun: function (el) { S.foodFun = el.dataset.v === '1'; save(); render(); },
@@ -2600,7 +2688,7 @@
     var id = el.dataset && el.dataset.pace; if (!id || !paceCtx[id]) return;
     var ctx = paceCtx[id]; ctx.pace = +el.value;
     if (id === 'su-pace') { ctx.kg = readW('cw', form.units) || ctx.kg; ctx.target = readW('gw', form.units); form.pace = ctx.pace; }
-    else { S.profile.pace = ctx.pace; save(); }
+    else { if (S.profile.pace !== ctx.pace) S.profile.since = todayISO(); S.profile.pace = ctx.pace; save(); }
     var r = document.getElementById(id + '-read'); if (r) r.innerHTML = paceReadout(ctx);
     var nt = document.getElementById(id + '-note'); if (nt) nt.textContent = paceNote(ctx);
   });
@@ -2738,14 +2826,15 @@
     // The road ahead: with a goal, the chart runs on to where it's reached, at your target pace (dashed) and at your current pace (dotted),
     // so its proportions show whether this is the start of a long journey or the last stretch of one.
     var xEnd = m.today, paceEnd = null, fcEnd = null;
-    if (goal != null && dir && (goal - start.t) * dir > 0) paceEnd = start.n + Math.ceil((goal - start.t) * dir / (p.pace / 7));
+    var PA = dir ? paceAnchor(m) : null; // the same target line as the app's chart
+    if (goal != null && dir && (goal - PA.t) * dir > 0) paceEnd = PA.n + Math.ceil((goal - PA.t) * dir / (p.pace / 7));
     var settled = m.today - m.first >= 14; // a first-fortnight pace is mostly noise, so no forecast until then
     var etaS = settled ? goalETA(m, goal) : null;
     if (goal != null && etaS) fcEnd = m.today + Math.ceil(etaS.mid);
     // the target pace sets how far the road ahead runs; a slower forecast just runs off the edge
     if (goal != null) xEnd = Math.min(Math.max(m.today, paceEnd != null ? paceEnd : (fcEnd || m.today)), m.today + 730);
     var pace = null;
-    if (dir) { var pe = paceEnd != null ? Math.min(paceEnd, xEnd) : xEnd; pace = [[start.n, start.t], [pe, start.t + dir * p.pace / 7 * (pe - start.n)]]; } // where the target pace takes you
+    if (dir) { var pe = paceEnd != null ? Math.min(paceEnd, xEnd) : xEnd, ps = Math.max(start.n, PA.n); pace = [[ps, paceAt(m, PA, ps)], [pe, paceAt(m, PA, pe)]]; } // where the target pace takes you
     else if (p.goal === 'maintain' && !band) pace = [[start.n, start.t], [m.today, start.t]];
     var fcSlope = fcEnd != null ? (goal - now) / (fcEnd - m.today) : 0; // from today's trend to the forecast arrival
     var fcLine = fcEnd != null ? [[m.today, now], [Math.min(fcEnd, xEnd), now + fcSlope * (Math.min(fcEnd, xEnd) - m.today)]] : null;
