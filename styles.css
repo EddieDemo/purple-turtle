@@ -875,3 +875,8 @@ svg { display: block; }
 .lvhead .onavg { font-family: var(--font-text); font-size: var(--fs-small); font-weight: 500; color: var(--muted); letter-spacing: 0; }
 .lvhead .hint b { color: var(--text); font-weight: 600; }
 .lvhead .t .hint b { font-family: var(--font-text); font-size: inherit; line-height: inherit; letter-spacing: 0; }
+/* Milestones: exercise filter */
+.gsec.mshead { align-items: center; }
+.gsec.mshead .pick { font-family: var(--font-text); letter-spacing: 0; }
+.mrow.mystery .mtx > b.known { font-family: var(--font-text); letter-spacing: 0; color: var(--text); }
+.unl .ic.ok { background: color-mix(in oklab, var(--steady) 18%, transparent); color: var(--steady); }
