@@ -880,3 +880,27 @@ svg { display: block; }
 .gsec.mshead .pick { font-family: var(--font-text); letter-spacing: 0; }
 .mrow.mystery .mtx > b.known { font-family: var(--font-text); letter-spacing: 0; color: var(--text); }
 .unl .ic.ok { background: color-mix(in oklab, var(--steady) 18%, transparent); color: var(--steady); }
+
+/* units */
+.ghero-top { display: flex; justify-content: space-between; align-items: center; gap: var(--s3); }
+.ghero-top .pick.small { max-width: 60%; }
+.ghero-num { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: var(--s2); margin-top: 0; }
+.ghero-num .u { margin-left: 0; }
+.ghero-num.long { font-size: calc(var(--fs-num) * 0.8); }
+.ghero-grp { font-family: var(--font-display); font-size: var(--fs-title); font-weight: 600; color: var(--muted); margin-top: -4px; }
+.ghero-say { font-size: var(--fs-small); line-height: 1.25rem; }
+.nextup { display: flex; flex-direction: column; gap: 6px; }
+.nextup .mhead { margin: 0; }
+.nu-name { margin: 0; font-weight: 600; }
+.nu-name b.mys { color: var(--accent); letter-spacing: 0.08em; font-family: var(--font-display); }
+.pickhd { display: block; font-size: var(--fs-small); color: var(--muted); font-weight: 600; padding: var(--s4) var(--s2) var(--s1); }
+.pickhd:first-child { padding-top: 0; }
+.pickrow .pr-r { color: var(--muted); font-size: var(--fs-small); font-weight: 400; white-space: nowrap; }
+.pickrow.on .pr-r { color: inherit; }
+.pickfoot { padding: var(--s3) var(--s2) 0; margin: 0; }
+.picklist { max-height: 60vh; overflow-y: auto; }
+.reveal .newunit { width: 100%; margin-top: var(--s2); padding: var(--s3) var(--s4); border-radius: var(--r-m); background: var(--raised); display: flex; flex-direction: column; gap: 2px; text-align: left; font-size: var(--fs-small); line-height: 1.25rem; color: var(--soft); }
+.reveal .newunit .k { color: var(--accent); }
+.reveal .newunit b { color: var(--text); }
+.reveal .newunit .linkbtn { align-self: flex-start; padding: 0; margin-top: 4px; min-height: 32px; }
+.reveal .newunit .used { color: var(--text); font-weight: 600; margin-top: 6px; }

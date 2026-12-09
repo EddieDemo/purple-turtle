@@ -4,7 +4,7 @@
   'use strict';
 
   var KEY = 'purpleturtle.v1'; // kept from the app's old name so existing weigh-ins carry over
-  var VERSION = '2.31';
+  var VERSION = '2.32';
   var LB = 0.45359237;          // kg per lb
   var KCAL_PER_KG = 7700;       // approx. energy in 1 kg of body-weight change
   var ALPHA = 0.1;
@@ -1665,6 +1665,10 @@
     ["The asteroid Bennu", "Impossible", 73290000],
     ["The Death Star", "Impossible", 1080000000000000.0, 1]
   ];
+  // Where each milestone weight comes from, and a group for the units picker
+  var MS_INFO = {"OSIRIS-REx's whole Bennu sample": "NASA, measured", "Captain America's shield": "Official: Marvel.com, 12 lb", "Pikachu": "Official Pokédex", "Mjölnir (Thor's hammer)": "Official: 1991 Marvel trading card, 42.3 lb", "A male Labrador": "Breed standard: 65–80 lb (midpoint)", "Gengar": "Official Pokédex", "Charizard": "Official Pokédex", "A giant panda": "Adults average 100–115 kg", "Machamp": "Official Pokédex", "A silverback gorilla": "Average of 19 wild males", "A male Bengal tiger": "Average adult male", "Lapras": "Official Pokédex", "All the Moon rock Apollo brought back": "NASA, measured", "The six Friends": "Claude's estimate: 6 × ~65 kg", "Snorlax": "Official Pokédex", "A Steinway concert grand piano": "Steinway: Model D, 990 lb", "The Hulk": "Official: Marvel.com, 1,150 lb", "Biggest piece of the Chelyabinsk meteor": "Measured", "A big male polar bear": "Upper end of normal range", "Celesteela (heaviest Pokémon)": "Official Pokédex, Guinness-verified", "A DeLorean": "Manufacturer kerb weight", "A hippo (average male)": "Average adult male", "The Batmobile (Tumbler)": "Weight of the real film vehicle", "Jaws": "In-film line: Quint, ‘three tons of him’", "Optimus Prime (2007 film)": "Official tech-spec card", "An African elephant (bull)": "Average adult bull", "T. rex (Sue or Scotty)": "Scientific estimate", "The Willamette meteorite": "Measured", "Smaug (book-sized)": "Physicist's estimate; no canon weight exists", "The Titanic's main anchor": "Historical figure", "The Ahnighito meteorite": "Measured (34 short tons)", "A humpback whale": "NOAA: up to ~40 short tons", "The RX-78-2 Gundam (fully armed)": "Official spec: 43.4 t empty, 60 t full", "The Hoba meteorite (biggest ever found)": "Guinness, estimated", "Argentinosaurus (biggest dinosaur)": "Natural History Museum estimate", "Megalodon": "Scientific estimate, upper end", "The Hogwarts Express (engine and tender)": "Engine 76.2 t + tender ~46.7 t", "A blue whale": "NOAA: heaviest weighed", "King Kong (Kong: Skull Island)": "Official studio spec", "Concorde at take-off": "British Airways: max take-off weight", "Thunderbird 2": "Official tech manual, without its pod", "The International Space Station": "NASA figure", "Evangelion Unit-01": "Spec as listed by fan database", "Gipsy Danger (Pacific Rim)": "Official artbook", "A Saturn V, fully fuelled": "Historical figure", "Every Concorde ever built (20)": "20 × 185 t", "Starship, fully fuelled": "Guinness", "Pando, the heaviest living thing": "Guinness, estimated", "Every DeLorean ever made (~9,000)": "~9,000 × 1.233 t", "Every Saturn V ever launched (13)": "13 × 2,948 t", "A Typhoon-class submarine": "Submerged displacement", "The Titanic": "52,310 long tons displacement", "Godzilla (2014)": "Official: 90,000 short tons", "A Nimitz-class supercarrier": "Full-load displacement", "USS Enterprise (NCC-1701)": "Official: Star Fleet Technical Manual", "All the gold ever mined": "World Gold Council, end Q3 2026", "Every Space Shuttle launch (135)": "135 × 2,041 t", "USS Enterprise-D": "Official: TNG Technical Manual", "The asteroid Bennu": "Measured by OSIRIS-REx", "The Death Star": "One published estimate (steel only)", "Lucario": "Official Pokédex", "Blastoise": "Official Pokédex", "Mewtwo": "Official Pokédex", "The smaller Dinnie Stone": "Measured: 144.47 kg", "A top-division sumo wrestler": "Average makuuchi weight, about 160 kg", "A blue whale's heart": "Measured: Royal Ontario Museum specimen", "The Apollo moon buggy": "NASA: 210 kg without payload", "Gyarados": "Official Pokédex", "Golem": "Official Pokédex", "Both Dinnie Stones": "Measured: 188.02 + 144.47 kg", "Steelix": "Official Pokédex", "Eddie Hall's 500 kg deadlift": "World Deadlift Championships, 2016", "The deadlift world record": "Guinness: Hafþór Björnsson, Sept 2025", "A classic Mini (1959)": "Kerb weight, 1959", "A Formula 1 car (2026)": "FIA minimum, with driver, without fuel", "The Curiosity Mars rover": "NASA/JPL", "A big bull walrus": "Britannica: males reach about 1,700 kg", "A male white rhino": "San Diego Zoo: average adult male", "A Spitfire Mk IX, ready to fly": "Maximum take-off weight, 7,500 lb", "A blue whale's tongue": "Guinness: typically 4 t", "A Routemaster bus": "Kerb weight, 7.35 long tons", "The Hubble Space Telescope": "Mass in orbit (list of heaviest spacecraft)", "Big Ben (the Great Bell)": "UK Parliament: 13.7 tonnes"};
+  var MS_CAT = {"Pikachu": "Pokémon", "Gengar": "Pokémon", "Lucario": "Pokémon", "Blastoise": "Pokémon", "Charizard": "Pokémon", "Mewtwo": "Pokémon", "Machamp": "Pokémon", "Lapras": "Pokémon", "Gyarados": "Pokémon", "Golem": "Pokémon", "Steelix": "Pokémon", "Snorlax": "Pokémon", "Celesteela (heaviest Pokémon)": "Pokémon", "A male Labrador": "Nature", "A giant panda": "Nature", "A silverback gorilla": "Nature", "A male Bengal tiger": "Nature", "A blue whale's heart": "Nature", "A big male polar bear": "Nature", "A big bull walrus": "Nature", "A hippo (average male)": "Nature", "A male white rhino": "Nature", "A blue whale's tongue": "Nature", "An African elephant (bull)": "Nature", "A humpback whale": "Nature", "A blue whale": "Nature", "Pando, the heaviest living thing": "Nature", "T. rex (Sue or Scotty)": "Prehistoric", "Argentinosaurus (biggest dinosaur)": "Prehistoric", "Megalodon": "Prehistoric", "Captain America's shield": "Film, TV & comics", "Mjölnir (Thor's hammer)": "Film, TV & comics", "The Hulk": "Film, TV & comics", "The Batmobile (Tumbler)": "Film, TV & comics", "Jaws": "Film, TV & comics", "Optimus Prime (2007 film)": "Film, TV & comics", "Smaug (book-sized)": "Film, TV & comics", "The RX-78-2 Gundam (fully armed)": "Film, TV & comics", "The Hogwarts Express (engine and tender)": "Film, TV & comics", "King Kong (Kong: Skull Island)": "Film, TV & comics", "Thunderbird 2": "Film, TV & comics", "Evangelion Unit-01": "Film, TV & comics", "Gipsy Danger (Pacific Rim)": "Film, TV & comics", "Godzilla (2014)": "Film, TV & comics", "USS Enterprise (NCC-1701)": "Film, TV & comics", "USS Enterprise-D": "Film, TV & comics", "The Death Star": "Film, TV & comics", "The six Friends": "Film, TV & comics", "OSIRIS-REx's whole Bennu sample": "Space", "All the Moon rock Apollo brought back": "Space", "Biggest piece of the Chelyabinsk meteor": "Space", "The Apollo moon buggy": "Space", "The Curiosity Mars rover": "Space", "The Hubble Space Telescope": "Space", "The Willamette meteorite": "Space", "The Ahnighito meteorite": "Space", "The Hoba meteorite (biggest ever found)": "Space", "The International Space Station": "Space", "A Saturn V, fully fuelled": "Space", "Every Saturn V ever launched (13)": "Space", "Starship, fully fuelled": "Space", "Every Space Shuttle launch (135)": "Space", "The asteroid Bennu": "Space", "A DeLorean": "Machines", "Every DeLorean ever made (~9,000)": "Machines", "A classic Mini (1959)": "Machines", "A Formula 1 car (2026)": "Machines", "A Spitfire Mk IX, ready to fly": "Machines", "A Routemaster bus": "Machines", "Concorde at take-off": "Machines", "Every Concorde ever built (20)": "Machines", "A Typhoon-class submarine": "Machines", "The Titanic": "Machines", "The Titanic's main anchor": "Machines", "A Nimitz-class supercarrier": "Machines", "A top-division sumo wrestler": "Strength & things", "The smaller Dinnie Stone": "Strength & things", "Both Dinnie Stones": "Strength & things", "Eddie Hall's 500 kg deadlift": "Strength & things", "The deadlift world record": "Strength & things", "A Steinway concert grand piano": "Strength & things", "Big Ben (the Great Bell)": "Strength & things", "All the gold ever mined": "Strength & things"};
+
   var MS_TIERS = { Rep: ['Rep'], Set: ['Set'], Session: ['Session'], All: ['Lifetime', 'Lifer', 'Impossible'] };
   function msTierKey(t) { return t === 'Rep' || t === 'Set' || t === 'Session' ? t : 'All'; }
   // One rep's load: the bar with its plates, both dumbbells of a pair (per-side reps aren't doubled), never bodyweight
@@ -1687,7 +1691,7 @@
   // Everything the Gym page shows, worked out from the history in one pass (oldest first)
   function gymStats() {
     var T = training(), EX = exMap(T), ws = T.workouts.slice().sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : (a.start || '') < (b.start || '') ? -1 : 1; });
-    var st = { total: 0, bestRep: null, bestSet: null, bestSess: null, unlock: {}, unlockBy: {}, bw: {}, bwMs: {}, lvl: {}, series: {}, rec: {}, pr: {}, prCount: {}, weeks: {}, last: ws.length ? ws[ws.length - 1] : null, ws: ws, EX: EX };
+    var st = { total: 0, bodies: 0, bestRep: null, bestSet: null, bestSess: null, unlock: {}, unlockBy: {}, bw: {}, bwMs: {}, lvl: {}, series: {}, rec: {}, pr: {}, prCount: {}, weeks: {}, last: ws.length ? ws[ws.length - 1] : null, ws: ws, EX: EX };
     var run = {}, runB = st.repBest = {}; // runB: most reps by bodyweight exercise, band and added weight
     ws.forEach(function (w) {
       var kg = 0, prs = {}, bwW = bwOn(w.date), bwC = S.gymBody ? bwW : null, sessB = {};
@@ -1737,6 +1741,7 @@
       Object.keys(sessB).forEach(function (k) { runB[k] = Math.max(runB[k] || 0, sessB[k]); });
       st.pr[w.id] = prs; st.prCount[w.id] = Object.keys(prs).length;
       st.total += kg / 1000;
+      var bwB = bwW || bwNow(); if (bwB) st.bodies += kg / bwB; // own bodies: each session against what you weighed that day
       if (!st.bestSess || kg > st.bestSess.kg) st.bestSess = { kg: kg, w: w };
       var n = dn(w.date), mon = n - ((new Date(n * 864e5).getUTCDay() + 6) % 7);
       var wk = st.weeks[mon] = st.weeks[mon] || { t: 0, n: 0 }; wk.t += kg / 1000; wk.n++;
@@ -1760,14 +1765,65 @@
     var pct = Math.max(2, Math.min(100, (v - from) / (to - from) * 100));
     return '<div class="pbar" role="img" aria-label="' + Math.round(pct) + '% of the way"><i style="width:' + pct.toFixed(1) + '%"></i></div>';
   }
+  // ----- Units: count your all-time total in tonnes, kg, lb, stone, your own bodies, or anything you've unlocked -----
+  var STD_UNITS = [['t', 'Tonnes', 'tonnes'], ['kg', 'Kilograms', 'kg'], ['lb', 'Pounds', 'lb'], ['st', 'Stone', 'stone'], ['body', 'Own bodies', 'of you']];
+  var UNIT_CATS = ['Pokémon', 'Nature', 'Prehistoric', 'Film, TV & comics', 'Space', 'Machines', 'Strength & things'];
+  var PLURAL = { 'Jaws': 'Jaws', 'Pikachu': 'Pikachu', 'The six Friends': 'sets of the six Friends', 'Mjölnir (Thor’s hammer)': 'Mjölnirs', 'A Routemaster bus': 'Routemaster buses', 'A hippo (average male)': 'hippos', 'A big bull walrus': 'bull walruses', 'A blue whale’s heart': 'blue whale hearts', 'A blue whale’s tongue': 'blue whale tongues', 'Captain America’s shield': 'Captain America shields', 'A Saturn V, fully fuelled': 'Saturn Vs', 'Starship, fully fuelled': 'Starships', 'A Spitfire Mk IX, ready to fly': 'Spitfires', 'Big Ben (the Great Bell)': 'Big Bens', 'The smaller Dinnie Stone': 'small Dinnie Stones', 'Both Dinnie Stones': 'pairs of Dinnie Stones', 'Eddie Hall’s 500 kg deadlift': 'Eddie Hall deadlifts', 'The deadlift world record': 'deadlift world records', 'Biggest piece of the Chelyabinsk meteor': 'Chelyabinsk meteors', 'Pando, the heaviest living thing': 'Pandos', 'A big male polar bear': 'polar bears', 'A male Bengal tiger': 'Bengal tigers', 'A male Labrador': 'Labradors', 'A silverback gorilla': 'silverback gorillas', 'An African elephant (bull)': 'African elephants', 'A Steinway concert grand piano': 'Steinway grands', 'A top-division sumo wrestler': 'sumo wrestlers', 'A Formula 1 car (2026)': 'F1 cars', 'A classic Mini (1959)': 'classic Minis', 'The RX-78-2 Gundam (fully armed)': 'Gundams', 'The Hogwarts Express (engine and tender)': 'Hogwarts Expresses', 'King Kong (Kong: Skull Island)': 'King Kongs', 'The Batmobile (Tumbler)': 'Batmobiles', 'Optimus Prime (2007 film)': 'Optimus Primes', 'Smaug (book-sized)': 'Smaugs', 'Godzilla (2014)': 'Godzillas', 'Gipsy Danger (Pacific Rim)': 'Gipsy Dangers', 'Concorde at take-off': 'Concordes', 'USS Enterprise (NCC-1701)': 'Enterprises', 'USS Enterprise-D': 'Enterprise-Ds', 'T. rex (Sue or Scotty)': 'T. rexes', 'Argentinosaurus (biggest dinosaur)': 'Argentinosauruses', 'The Hoba meteorite (biggest ever found)': 'Hoba meteorites', 'Celesteela (heaviest Pokémon)': 'Celesteelas' };
+  function unitNoun(n, one) { // "Charizard", "humpback whales", "Titanics"
+    if (!one && PLURAL[n]) return PLURAL[n];
+    if (MS_CAT[n] === 'Pokémon') return n.replace(/ \([^)]*\)$/, ''); // Pokémon names don't take an s
+    var t = n.replace(/ \([^)]*\)$/, '').replace(/,.*$/, '').replace(/^(A|An) /, '').replace(/^The (?=[A-Z])/, '').replace(/^The /, '');
+    return one ? t : /(s|x|ch|sh)$/.test(t) ? t + 'es' : t + 's';
+  }
+  function isGroup(n) { return /^(Every|All) /.test(n); } // "every Saturn V ever launched": counted as "× …"
+  function unitOf(st) {
+    var u = S.ui.allUnit || 't';
+    if (STD_UNITS.some(function (x) { return x[0] === u; })) return u === 'body' && !st.bodies ? 't' : u;
+    return MS_GOT[u] ? u : 't'; // only things you've unlocked
+  }
+  function inUnit(t, u, st) { // tonnes → the chosen unit
+    return u === 't' ? t : u === 'kg' ? t * 1000 : u === 'lb' ? t * 2204.62 : u === 'st' ? t * 157.473 : u === 'body' ? t * 1000 / (bwNow() || 80) : t / MILESTONES.filter(function (m) { return m[0] === u; })[0][2];
+  }
+  function unitNum(v) { // 1,026 · 76.4 · 2.34
+    return v >= 1000 ? Math.round(v).toLocaleString('en-GB') : v >= 100 ? String(Math.round(v)) : v >= 10 ? (Math.round(v * 10) / 10).toFixed(1) : v >= 0.995 ? (Math.round(v * 100) / 100).toFixed(2) : String(Number(v.toPrecision(2)));
+  }
+  function unitWord(v, u) { var x = STD_UNITS.filter(function (q) { return q[0] === u; })[0]; return x ? x[2] : isGroup(u) ? '' : unitNoun(u, unitNum(v) === '1.00'); }
+  function unitAmt(t, u, st, html) { // "62 Charizards", "× every Saturn V ever launched"
+    var v = inUnit(t, u, st), n = unitNum(v), w = unitWord(v, u);
+    if (u === 't') return fmtMass(t);
+    if (isGroup(u)) return n + ' × ' + msName(u);
+    return n + ' ' + w;
+  }
+  function unitLabel(u) { var x = STD_UNITS.filter(function (q) { return q[0] === u; })[0]; return x ? x[1] : unitNoun(u, false).charAt(0).toUpperCase() + unitNoun(u, false).slice(1); }
+  function unitMeta(st, u) { // the line under the number: what one of these is
+    var me = bwNow();
+    if (u === 't') return '1 tonne is 1,000 kg. Every set’s weight × reps, added up' + (st.ws.length ? ' since ' + fmtDay(st.ws[0].date) : '') + '.';
+    if (u === 'kg') return 'Every set’s weight × reps, added up' + (st.ws.length ? ' since ' + fmtDay(st.ws[0].date) : '') + '.';
+    if (u === 'lb') return '1 kg is 2.205 lb. Every set’s weight × reps, added up.';
+    if (u === 'st') return '1 stone is 14 lb, or 6.35 kg. Every set’s weight × reps, added up.';
+    if (u === 'body') return 'Each session measured against what you weighed that day. One of you today: <b class="num">' + f1(me) + ' kg</b>.';
+    var m = MILESTONES.filter(function (q) { return q[0] === u; })[0], by = st.unlockBy[u], d = st.unlock[u];
+    var how = m[1] === 'Rep' ? 'in one rep' : m[1] === 'Set' ? 'in one set' : m[1] === 'Session' ? 'in one session' : 'all time';
+    return '<b>' + esc(msShort(u, true)) + '</b> · <span class="num">' + fmtMass(m[2]) + '</span> each' + (m[3] ? ' · fiction' : '') + '<br>' + esc(MS_INFO[u] || '') + '. Unlocked ' + fmtDay(d) + ', ' + how + '.';
+  }
   function heroGym(st) {
-    var t = msTrack(MS_TIERS.All, st.total), p = t.passed, n = t.next; // the All time list, so it matches that tab
-    var h = '<div class="ghero"><span class="eyebrow">Lifted, all time</span><span class="ghero-num num">' + f1(st.total) + '<span class="u">tonnes</span></span>';
-    var say = (p ? esc('More than ' + msName(p[0]) + '.') : '') + (n ? ' Next up: <b class="mys">???</b>, ' + esc(msClue(n)) + '.' : ' You’ve lifted more than everything on the list.'); // the next one stays a mystery
-    var me = bwNow(), times = me ? Math.round(st.total * 1000 / me) : 0;
-    h += '<p class="ghero-say">' + (times >= 2 ? 'About <b>' + times.toLocaleString('en-GB') + ' of you</b>. ' : '') + say.trim() + '</p>';
-    if (n) h += progressBar(st.total, p ? p[2] : 0, n[2]) + '<div class="pnext"><span class="num">' + (p ? fmtMass(p[2]) : '0') + '</span><span><b class="num">' + fmtMass(n[2] - st.total) + ' to go</b> · <span class="num">' + fmtMass(n[2]) + '</span></span></div>';
-    return h + '</div>';
+    var u = unitOf(st), v = u === 'body' ? st.bodies : inUnit(st.total, u, st), lab = u === 'body' ? 'of you' : isGroup(u) ? '' : unitWord(v, u);
+    var num = u === 't' ? f1(st.total) : unitNum(v);
+    var h = '<div class="ghero"><div class="ghero-top"><span class="eyebrow">Lifted, all time</span><button type="button" class="pick small on" data-act="allUnit" aria-label="Unit: ' + esc(unitLabel(u)) + '. Change"><span>' + esc(unitLabel(u)) + '</span>' + I.down + '</button></div>' +
+      '<span class="ghero-num num' + (num.length > 6 ? ' long' : '') + '">' + (isGroup(u) ? num + '<span class="u">×</span>' : num) + (lab ? '<span class="u">' + esc(lab) + '</span>' : '') + '</span>' +
+      (isGroup(u) ? '<span class="ghero-grp">' + esc(msName(u)) + '</span>' : '');
+    return h + '<p class="ghero-say">' + unitMeta(st, u) + '</p></div>';
+  }
+  function nextUpCard(st) { // the next all-time mystery, in the same unit as the card above
+    var t = msTrack(MS_TIERS.All, st.total), p = t.passed, n = t.next, u = unitOf(st);
+    if (!n) return '<section class="card nextup"><span class="eyebrow">Next up</span><p class="hint">You’ve lifted more than everything on the list.</p></section>';
+    var from = p ? p[2] : 0, pc = Math.max(0, Math.min(1, (st.total - from) / (n[2] - from)));
+    var amt = function (x) { return u === 'body' ? unitNum(x * 1000 / (bwNow() || 80)) + ' of you' : unitAmt(x, u, st); };
+    var go = n[2] - st.total, at = u === 'body' ? unitNum(st.bodies + go * 1000 / (bwNow() || 80)) + ' of you' : amt(n[2]); // own bodies: what you've done so far, plus the rest at today's weight
+    if (at.length > 14) at = at.replace(/^([\d.,]+).*$/, '$1'); // long names: just the number on the right
+    return '<section class="card nextup"><div class="mhead"><span class="eyebrow">Next up, all time</span><span class="hint num">' + Math.round(pc * 100) + '%</span></div>' +
+      '<p class="nu-name"><b class="mys">???</b> ' + esc(msClue(n).charAt(0).toUpperCase() + msClue(n).slice(1)) + '</p>' + progressBar(st.total, from, n[2]) +
+      '<div class="pnext"><span><b class="num">' + esc(amt(go)) + ' to go</b></span><span class="num nw">at ' + esc(at) + '</span></div></section>';
   }
   function exOrder(st) { // plan exercises in plan order, then the rest by most recent
     var T = training(), seen = {}, out = [], pws = T.plan ? T.plan.workouts : [];
@@ -2208,7 +2264,7 @@
     var h = homeHeader() + gymTabs(tab);
     if (tab === 'train') return h + startCard() + (S.gymStd == null ? levelCard(st) : '') + lastSessCard(st, ws) + weekCard(st) + teaserLine(st); // the one-off men's / women's question shows here until answered
     if (tab === 'lifts') return h + levelMini(st) + liftsList(st, ws);
-    if (tab === 'trophies') return h + heroGym(st) + bestsCard(st) + viewMilestones(st, true);
+    if (tab === 'trophies') return h + heroGym(st) + nextUpCard(st) + bestsCard(st) + viewMilestones(st, true);
     return h + historyList(st, ws, EX);
   }
   // The next milestone in a list and how far you are from the last one you passed (for the mystery bars)
@@ -2611,7 +2667,7 @@
       var b = st.unlockBy[m[0]]; if (st.unlock[m[0]] !== w.date || !mine(b)) return;
       var tier = m[1] === 'Rep' ? 'one rep' : m[1] === 'Set' ? 'one set' : m[1] === 'Session' ? 'this session' : 'all time';
       var nx = msTrack(MS_TIERS[msTierKey(m[1])], m[2] + 1e-9).next;
-      out.push({ ic: 'trophy', kick: 'Milestone unlocked · ' + tier, title: m[0], sub: 'That’s ' + fmtMass(m[2]) + '.', next: nx ? 'Next: ' + msClue(nx) + ', at ' + fmtMass(nx[2]) + '.' : '', nt: nx && nx[0], line: tier.charAt(0).toUpperCase() + tier.slice(1) + ' · ' + fmtMass(m[2]) });
+      out.push({ ic: 'trophy', unit: m[0], kick: 'Milestone unlocked · ' + tier, title: m[0], sub: 'That’s ' + fmtMass(m[2]) + '.', next: nx ? 'Next: ' + msClue(nx) + ', at ' + fmtMass(nx[2]) + '.' : '', nt: nx && nx[0], line: tier.charAt(0).toUpperCase() + tier.slice(1) + ' · ' + fmtMass(m[2]) });
     });
     Object.keys(st.bwMs).forEach(function (b) {
       var A = st.bwMs[b].unlock;
@@ -2632,7 +2688,7 @@
   function revealCard(list, i) {
     var u = list[i];
     return '<div class="reveal" data-act="revealNext" role="dialog" aria-modal="true" aria-label="Unlocked this session"><div class="rc"><button type="button" class="x" data-act="revealClose" aria-label="Close">✕</button>' +
-      '<div class="big">' + I[u.ic] + '</div><span class="k">' + esc(u.kick) + '</span><h2>' + esc(u.title) + '</h2><p>' + esc(u.sub) + '</p>' + (u.next ? '<p class="hint">' + esc(u.next) + '</p>' : '') + '</div>' +
+      '<div class="big">' + I[u.ic] + '</div><span class="k">' + esc(u.kick) + '</span><h2>' + esc(u.title) + '</h2><p>' + esc(u.sub) + '</p>' + (u.next ? '<p class="hint">' + esc(u.next) + '</p>' : '') + (u.unit ? '<div class="newunit"><span class="k">New unit unlocked</span><span>Count your lifting in ' + esc(isGroup(u.unit) ? msName(u.unit) : unitNoun(u.unit)) + '. So far you’ve lifted <b class="num">' + esc(unitAmt(gymStats().total, u.unit)) + '</b>.</span>' + (S.ui.allUnit === u.unit ? '<span class="used">✓ Trophies now counts in these</span>' : '<button type="button" class="linkbtn" data-act="useUnit" data-v="' + esc(u.unit) + '">Count in these on Trophies</button>') + '</div>' : '') + '</div>' +
       (list.length > 1 ? '<div class="dots">' + list.map(function (_, k) { return '<i' + (k === i ? ' class="on"' : '') + '></i>'; }).join('') + '</div>' : '') +
       '<button type="button" class="btn" data-act="revealNext">' + (i < list.length - 1 ? 'Next' : 'See your session') + '</button>' +
       (list.length > 1 ? '<span class="hint">' + (i + 1) + ' of ' + list.length + ' · tap anywhere for the next</span>' : '') + '</div>';
@@ -2862,6 +2918,18 @@
         return '<button type="button" class="pickrow' + (id === cur ? ' on' : '') + '" data-pick="' + esc(id) + '"><span>' + esc(st.EX[id].name) + '</span></button>';
       }).join('') + '</div>', { list: true, onPick: function (id) { var y = window.scrollY; S.ui.bestEx = id || null; save(); render(); window.scrollTo(0, y); } }); // one choice for both cards on Trophies
     },
+    allUnit: function () {
+      var st = gymStats(), cur = unitOf(st), row = function (id, name, right) { return '<button type="button" class="pickrow' + (id === cur ? ' on' : '') + '" data-pick="' + esc(id) + '"><span>' + esc(name) + '</span><span class="num pr-r">' + right + '</span></button>'; };
+      var me = bwNow(), h = '<div class="picklist"><span class="pickhd">Standard</span>' + STD_UNITS.filter(function (x) { return x[0] !== 'body' || st.bodies; }).map(function (x) { return row(x[0], x[1], x[0] === 'body' ? f1(me) + ' kg today' : ''); }).join('');
+      var got = MILESTONES.filter(function (m) { return st.unlock[m[0]]; }), left = MILESTONES.length - got.length;
+      UNIT_CATS.forEach(function (c) {
+        var ms = got.filter(function (m) { return MS_CAT[m[0]] === c; }); if (!ms.length) return;
+        h += '<span class="pickhd">' + esc(c) + '</span>' + ms.map(function (m) { return row(m[0], msShort(m[0], true), fmtMass(m[2])); }).join('');
+      });
+      h += '<p class="hint pickfoot">' + left + ' more to unlock. Each one you pass becomes a unit.</p></div>';
+      sheet('Count it in', h, { list: true, onPick: function (id) { var y = window.scrollY; S.ui.allUnit = id; save(); render(); window.scrollTo(0, y); } });
+    },
+    useUnit: function (el) { S.ui.allUnit = el.dataset.v; save(); render(); },
     strUnit: function (el) { S.ui.strUnit = el.dataset.v; save(); render(); var b = document.querySelector('[data-act=strUnit][data-v="' + el.dataset.v + '"]'); if (b) b.focus({ preventScroll: true }); },
     gymStd: function (el) { S.gymStd = el.dataset.v; save(); render(); },
     gymBody: function (el) { S.gymBody = el.dataset.v === '1'; save(); render(); },
