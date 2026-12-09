@@ -4,7 +4,7 @@
   'use strict';
 
   var KEY = 'purpleturtle.v1'; // kept from the app's old name so existing weigh-ins carry over
-  var VERSION = '2.35';
+  var VERSION = '2.36';
   var LB = 0.45359237;          // kg per lb
   var KCAL_PER_KG = 7700;       // approx. energy in 1 kg of body-weight change
   var ALPHA = 0.1;
@@ -24,6 +24,8 @@
         var s = JSON.parse(raw), d = defaults();
         s.weights = Array.isArray(s.weights) ? s.weights : [];
         s.ui = Object.assign(d.ui, s.ui || {});
+        // 2.36: the old Your bests period now scopes the whole Trophies tab, so start everyone on All time once
+        if (!s.ui.scope236) { s.ui.bestWin = 'all'; s.ui.scope236 = 1; }
         s.theme = s.theme || 'auto';
         s.tone = s.tone || 'calm';
         return s;
@@ -1919,24 +1921,30 @@
     var addr = window.__addr || (location.host + location.pathname).replace(/index\.html$/, '').replace(/\/$/, '');
     x.fillStyle = v('--text'); x.font = '700 54px ' + FD; x.fillText('Terrapin', P + IS + 28, iy + 50);
     x.fillStyle = v('--muted'); x.font = '500 28px ' + F; x.fillText(addr, P + IS + 28, iy + 92);
-    var u = unitOf(st), ws = st.ws, first = ws[0].date, who = S.profile.name ? S.profile.name + '’s' : 'My';
-    x.fillStyle = v('--muted'); x.font = '500 34px ' + F; x.fillText(who + ' lifting · ' + fmtDay(first) + ' – ' + fmtDate(todayISO()), P, 296);
+    var sc = scope(st), u = unitOf(st), who = S.profile.name ? S.profile.name + '’s' : 'My', EXm = exMap();
+    var kgOf = function (w) { return w.entries.reduce(function (a, e) { if (sc.exf && e.ex !== sc.exf) return a; var xx = EXm[e.ex]; return xx ? a + e.sets.reduce(function (b, q) { return b + setKg(xx, q, bodyFor(w.date)); }, 0) : a; }, 0); };
+    var ws = st.ws.filter(function (w) { return w.date >= sc.R[0] && w.date <= sc.R[1] && kgOf(w) > 0; }), first = ws.length ? ws[0].date : todayISO();
+    var what = sc.exf ? sc.exName.toLowerCase() : 'lifting', when = sc.win === 'all' ? fmtDay(first) + ' – ' + fmtDate(todayISO()) : sc.win === 'month' ? MONTHS_LONG[+sc.R[1].slice(5, 7) - 1] + ' ' + sc.R[1].slice(0, 4) + ' so far' : sc.win === 'year' ? sc.R[1].slice(0, 4) + ' so far' : sc.win === 'week' ? 'this week' : periodName(sc.win, sc.R);
+    x.fillStyle = v('--muted'); x.font = '500 34px ' + F; linesDown(x, who + ' ' + what + ' · ' + when, P, 296, W - 2 * P, 42);
     // the number, in the chosen unit, as big as fits
-    var val = u === 'body' ? st.bodies : inUnit(st.total, u, st), num = u === 't' ? f1(st.total) : unitNum(val), word = u === 'body' ? 'of me' : isGroup(u) ? '× ' + msName(u) : unitWord(val, u);
+    var tot = sc.total, val = u === 'body' ? sc.bodies : inUnit(tot, u, st), num = u === 't' ? f1(tot) : unitNum(val), word = u === 'body' ? 'of me' : isGroup(u) ? '× ' + msName(u) : unitWord(val, u);
     var sz = 230; x.font = '700 ' + sz + 'px ' + FD; while (x.measureText(num).width > W - 2 * P && sz > 120) { sz -= 6; x.font = '700 ' + sz + 'px ' + FD; }
     x.fillStyle = v('--text'); x.fillText(num, P - 6, 300 + sz * 0.95);
     var wy = 300 + sz * 0.95 + 120, wsz = 80; x.font = '700 ' + wsz + 'px ' + FD; while (x.measureText(word).width > W - 2 * P && wsz > 44) { wsz -= 4; x.font = '700 ' + wsz + 'px ' + FD; }
     x.fillStyle = v('--accent'); x.fillText(word, P, wy);
     // what one unit is
     var c = myUnit(u), m = MILESTONES.filter(function (q) { return q[0] === u; })[0], me = bwNow();
-    var say = c ? 'One ' + c.name + ' = ' + fmtUnitKg(c.kg) + '. That’s ' + fmtMass(st.total) + ' lifted in ' + ws.length + ' sessions.'
-      : m ? (MS_WHAT[u] ? MS_WHAT[u] + '. ' : '') + 'One ' + unitNoun(u, true) + ' = ' + fmtMass(m[2]) + '. That’s ' + fmtMass(st.total) + ' lifted in ' + ws.length + ' sessions.'
-      : u === 'body' ? 'Each session measured against my weight that day. That’s ' + fmtMass(st.total) + ' lifted in ' + ws.length + ' sessions.'
-      : 'Every set’s weight × reps, added up over ' + ws.length + ' sessions.';
+    var nS = ws.length + (ws.length === 1 ? ' session' : ' sessions'), that = 'That’s ' + fmtMass(tot) + ' lifted in ' + nS + '.';
+    var say = c ? 'One ' + c.name + ' = ' + fmtUnitKg(c.kg) + '. ' + that
+      : m ? (MS_WHAT[u] ? MS_WHAT[u] + '. ' : '') + 'One ' + unitNoun(u, true) + ' = ' + fmtMass(m[2]) + '. ' + that
+      : u === 'body' ? 'Each session measured against my weight that day. ' + that
+      : 'Every set’s weight × reps, added up over ' + nS + '.';
+    if (sc.prev && sc.prev.total) { var pd = (tot * 1000 - sc.prev.total) / sc.prev.total * 100; say += ' ' + (pd >= 0 ? 'Up ' : 'Down ') + Math.abs(Math.round(pd)) + '% on ' + (sc.win === 'custom' ? 'the days before' : 'the same point last ' + sc.R[4]) + '.'; }
     x.fillStyle = v('--soft') || v('--muted'); x.font = '500 34px ' + F; var sy = wy + 72; linesDown(x, say, P, sy, W - 2 * P, 46);
     // how it built up: running total by session, in the same unit
-    var EX = exMap(), run = 0, runB = 0, pts = ws.map(function (w) { var k = sessKg(w, EX) / 1000; run += k; var b = bwOn(w.date) || me; if (b) runB += k * 1000 / b; return { n: dn(w.date), v: u === 'body' ? runB : inUnit(run, u, st) }; });
-    var x0 = pts[0].n - 1, x1 = dn(todayISO()), chY = 800, chH = 360, PB = 56, CW = W - 2 * P, hi = pts[pts.length - 1].v * 1.08;
+    var run = 0, runB = 0, pts = ws.map(function (w) { var k = kgOf(w) / 1000; run += k; var b = bwOn(w.date) || me; if (b) runB += k * 1000 / b; return { n: dn(w.date), v: u === 'body' ? runB : inUnit(run, u, st) }; });
+    if (!pts.length) pts = [{ n: dn(todayISO()), v: 0 }];
+    var x0 = sc.win === 'all' ? pts[0].n - 1 : dn(sc.R[0]) - 1, x1 = Math.min(dn(todayISO()), dn(sc.R[1])), chY = 800, chH = 360, PB = 56, CW = W - 2 * P, hi = Math.max(pts[pts.length - 1].v * 1.08, 1e-9);
     var X = function (n) { return P + (n - x0) / Math.max(1, x1 - x0) * CW; }, Y = function (q) { return chY + (1 - q / hi) * (chH - PB); };
     x.strokeStyle = v('--line'); x.lineWidth = 2; x.beginPath(); x.moveTo(P, chY + chH - PB); x.lineTo(P + CW, chY + chH - PB); x.stroke();
     x.fillStyle = v('--muted'); x.font = '500 30px ' + F; var lastR = -1e9;
@@ -1947,30 +1955,39 @@
     path(); x.strokeStyle = v('--accent'); x.lineWidth = 7; x.stroke();
     x.fillStyle = v('--accent'); pts.forEach(function (q) { x.beginPath(); x.arc(X(q.n), Y(q.v), 7, 0, Math.PI * 2); x.fill(); });
     // footer: sessions · sets · heaviest rep
-    var sets = ws.reduce(function (a, w) { return a + sessSets(w); }, 0), cols = [[String(ws.length), 'sessions'], [sets.toLocaleString('en-GB'), 'sets'], [st.bestRep ? numFmt(st.bestRep.kg) + ' kg' : '–', 'heaviest rep']];
+    var cols = [[String(sc.r.n), sc.r.n === 1 ? 'session' : 'sessions'], [sc.r.sets.toLocaleString('en-GB'), 'sets'], [sc.r.rep ? numFmt(sc.r.rep.v) + ' kg' : '–', 'heaviest rep']];
     var fy = 1276, cw = (W - 2 * P) / 3;
     cols.forEach(function (col, i) { var cx = P + i * cw; x.fillStyle = v('--text'); x.font = '700 56px ' + FD; x.fillText(col[0], cx, fy - 40); x.fillStyle = v('--muted'); x.font = '500 30px ' + F; x.fillText(col[1], cx, fy); });
     return cv;
   }
   if (/sharetest/.test(location.search)) window.__lift = function () { return liftCanvas(gymStats()).toDataURL('image/png'); };
   if (/sharetest/.test(location.search)) window.__fit = function (t, w, mode, font) { var x = document.createElement('canvas').getContext('2d'); x.font = font || "500 34px 'Mona Sans'"; return fitLines(x, t, w, mode).map(function (l) { return [l, Math.round(x.measureText(l).width)]; }); };
+  function scopeTitle(sc) { return sc.whole ? 'Lifted, all time' : (sc.exf ? sc.exName : 'Everything') + ' · ' + sc.period; }
   function heroGym(st) {
-    var u = unitOf(st), v = u === 'body' ? st.bodies : inUnit(st.total, u, st), lab = u === 'body' ? 'of you' : isGroup(u) ? '' : unitWord(v, u);
-    var num = u === 't' ? f1(st.total) : unitNum(v);
-    var h = '<div class="ghero"><div class="ghero-top"><span class="eyebrow">Lifted, all time</span><span class="ghero-acts"><button type="button" class="iconbtn" data-act="shareLift" aria-label="Share as an image">' + I.share + '</button><button type="button" class="pick small on" data-act="allUnit" aria-label="Unit: ' + esc(unitLabel(u)) + '. Change"><span>' + esc(unitLabel(u)) + '</span>' + I.down + '</button></span></div>' +
+    var sc = scope(st), u = unitOf(st), tot = sc.total, v = u === 'body' ? sc.bodies : inUnit(tot, u, st), lab = u === 'body' ? 'of you' : isGroup(u) ? '' : unitWord(v, u);
+    var num = u === 't' ? f1(tot) : unitNum(v);
+    var h = '<div class="ghero"><div class="ghero-top"><span class="eyebrow">' + esc(scopeTitle(sc)) + '</span><span class="ghero-acts"><button type="button" class="iconbtn" data-act="shareLift" aria-label="Share as an image">' + I.share + '</button><button type="button" class="pick small on" data-act="allUnit" aria-label="Unit: ' + esc(unitLabel(u)) + '. Change"><span>' + esc(unitLabel(u)) + '</span>' + I.down + '</button></span></div>' +
       '<span class="ghero-num num' + (num.length > 6 ? ' long' : '') + '">' + (isGroup(u) ? num + '<span class="u">×</span>' : num) + (lab ? '<span class="u">' + esc(lab) + '</span>' : '') + '</span>' +
       (isGroup(u) ? '<span class="ghero-grp">' + esc(msName(u)) + '</span>' : '');
-    return h + '<p class="ghero-say">' + unitMeta(st, u) + '</p></div>';
+    if (!sc.r.n) { var nx = nextSession(); return h + '<p class="ghero-say">Nothing logged ' + (sc.win === 'custom' ? 'in these dates' : sc.win === 'all' ? 'yet' : sc.period) + (sc.exf ? ' for ' + esc(sc.exName.toLowerCase()) : '') + '.' + (nx && sc.win !== 'custom' ? ' Next up: session ' + esc(nx.label) + '.' : '') + '</p></div>'; }
+    if (sc.prev) { // how this period compares with the same point in the last one
+      var pt = sc.prev.total / 1000, d = tot - pt, pc = pt ? Math.round(d / pt * 100) : null;
+      h += '<p class="ghero-cmp">' + (pt ? '<span class="' + (d >= 0 ? 'up' : 'down') + '">' + (d >= 0 ? '↑ ' : '↓ ') + Math.abs(pc) + '%</span> on ' + (sc.win === 'custom' ? 'the ' + (dn(sc.R[1]) - dn(sc.R[0]) + 1) + ' days before' : 'the same point last ' + sc.R[4]) + ' · <span class="num">' + fmtMass(pt) + '</span>' : 'Nothing logged in the same stretch last ' + (sc.win === 'custom' ? 'time' : sc.R[4]) + '.') + '</p>';
+    }
+    var std = ['t', 'kg', 'lb', 'st'].indexOf(u) >= 0;
+    return h + '<p class="ghero-say">' + (sc.whole || !std ? unitMeta(st, u) : sc.r.n + (sc.r.n === 1 ? ' session' : ' sessions') + ' · ' + sc.r.sets + ' sets · ' + sc.r.reps.toLocaleString('en-GB') + ' reps' + (sc.exf ? ', ' + esc(sc.exName.toLowerCase()) + ' only' : '') + '.') + '</p></div>';
   }
   function nextUpCard(st) { // the next all-time mystery, in the same unit as the card above
-    var t = msTrack(MS_TIERS.All, st.total), p = t.passed, n = t.next, u = unitOf(st);
+    var sc = scope(st); if (sc.win !== 'all') return ''; // milestones count all time, so a period has no next up
+    var total = sc.exf ? exLadder(st, sc.exf).best.All : st.total;
+    var t = msTrack(MS_TIERS.All, total), p = t.passed, n = t.next, u = unitOf(st);
     if (!n) return '<section class="card nextup"><span class="eyebrow">Next up</span><p class="hint">You’ve lifted more than everything on the list.</p></section>';
-    var from = p ? p[2] : 0, pc = Math.max(0, Math.min(1, (st.total - from) / (n[2] - from)));
+    var from = p ? p[2] : 0, pc = Math.max(0, Math.min(1, (total - from) / (n[2] - from))), known = sc.exf && st.unlock[n[0]];
     var amt = function (x) { return u === 'body' ? unitNum(x * 1000 / (bwNow() || 80)) + ' of you' : unitAmt(x, u, st); };
-    var go = n[2] - st.total, at = u === 'body' ? unitNum(st.bodies + go * 1000 / (bwNow() || 80)) + ' of you' : amt(n[2]); // own bodies: what you've done so far, plus the rest at today's weight
+    var go = n[2] - total, at = u === 'body' ? unitNum(sc.bodies + go * 1000 / (bwNow() || 80)) + ' of you' : amt(n[2]); // own bodies: what you've done so far, plus the rest at today's weight
     if (at.length > 14) at = at.replace(/^([\d.,]+( million| billion)?).*$/, '$1'); // long names: just the number on the right
-    return '<section class="card nextup"><div class="mhead"><span class="eyebrow">Next up, all time</span><span class="hint num">' + Math.round(pc * 100) + '%</span></div>' +
-      '<p class="nu-name"><b class="mys">???</b> ' + esc(msClue(n).charAt(0).toUpperCase() + msClue(n).slice(1)) + '</p>' + progressBar(st.total, from, n[2]) +
+    return '<section class="card nextup"><div class="mhead"><span class="eyebrow">Next up' + (sc.exf ? ' for ' + esc(sc.exName.toLowerCase()) : '') + ', all time</span><span class="hint num">' + Math.round(pc * 100) + '%</span></div>' +
+      (known ? '<p class="nu-name">' + esc(n[0]) + '</p>' : '<p class="nu-name"><b class="mys">???</b> ' + esc(msClue(n).charAt(0).toUpperCase() + msClue(n).slice(1)) + '</p>') + progressBar(total, from, n[2]) +
       '<div class="pnext"><span><b class="num">' + esc(amt(go)) + ' to go</b></span><span class="num nw">at ' + esc(at) + '</span></div></section>';
   }
   function exOrder(st) { // plan exercises in plan order, then the rest by most recent
@@ -2144,7 +2161,7 @@
     var ck = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>', lk = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="11" width="12" height="9" rx="2"/><path d="M9 11V8a3 3 0 0 1 6 0v3"/></svg>';
     var mc = msCounts(st);
     var exf = inline && S.ui.bestEx && st.EX[S.ui.bestEx] ? S.ui.bestEx : null, L = exf ? exLadder(st, exf) : null, xn = exf ? st.EX[exf].name : '';
-    var h = inline ? '<div class="gsec mshead"><span>Milestones</span>' + exPickBtn(st, exf) + '</div><p class="hint page-note">' + mc.got + ' of ' + mc.total + ' unlocked' + (exf ? ' with all your lifts. Showing how far your ' + esc(xn.toLowerCase()) + ' has got on the same lists.' : '.') + '</p>' : '<header class="head"><button type="button" class="iconbtn" data-act="closeSess" aria-label="Back">' + I.back + '</button><div class="head-titles grow"><span class="eyebrow">' + mc.got + ' of ' + mc.total + ' unlocked</span><h1 class="brand">Milestones</h1></div></header>';
+    var h = inline ? '<div class="gsec mshead"><span>Milestones</span><span class="hint">All time' + (exf ? ' · ' + esc(xn) : '') + '</span></div><p class="hint page-note">' + mc.got + ' of ' + mc.total + ' unlocked' + (exf ? ' with all your lifts. Showing how far your ' + esc(xn.toLowerCase()) + ' has got on the same lists.' : '.') + '</p>' : '<header class="head"><button type="button" class="iconbtn" data-act="closeSess" aria-label="Back">' + I.back + '</button><div class="head-titles grow"><span class="eyebrow">' + mc.got + ' of ' + mc.total + ' unlocked</span><h1 class="brand">Milestones</h1></div></header>';
     var groups = [['One rep', 'Rep', st.bestRep ? st.bestRep.kg / 1000 : 0, 'The heaviest thing you’ve lifted once.'], ['One set', 'Set', st.bestSet ? st.bestSet.kg / 1000 : 0, 'The weight × reps of your biggest single set.'], ['One session', 'Session', st.bestSess ? st.bestSess.kg / 1000 : 0, 'Everything you lifted in your biggest session.'], ['All time', 'All', st.total, 'Everything you’ve ever lifted.']];
     var tabs = [['Rep', 'Rep'], ['Set', 'Set'], ['Session', 'Session'], ['All', 'All time']];
     if (mc.bigs.length) tabs.push(['Body', 'Strength']);
@@ -2203,6 +2220,7 @@
   // ----- Your bests: when (week/month/year/all) × how big (rep, set, exercise, session, total) × which exercise -----
   function addDays(iso, n) { var d = new Date(Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10) + n)); return d.toISOString().slice(0, 10); }
   function bestsRange(win) { // [from, to, same span last period (from, to), label]
+    if (win === 'custom' && S.ui.scopeFrom && S.ui.scopeTo) { var f0 = S.ui.scopeFrom, t0 = S.ui.scopeTo, len = dn(t0) - dn(f0) + 1; return [f0, t0, addDays(f0, -len), addDays(f0, -1), 'period']; }
     var t = todayISO(), y = +t.slice(0, 4), m = +t.slice(5, 7), d = +t.slice(8, 10);
     if (win === 'week') { var dow = (new Date(t + 'T12:00:00Z').getUTCDay() + 6) % 7, mon = addDays(t, -dow); return [mon, t, addDays(mon, -7), addDays(t, -7), 'week']; }
     if (win === 'month') { var pm = m === 1 ? 12 : m - 1, py = m === 1 ? y - 1 : y, last = new Date(Date.UTC(py, pm, 0)).getUTCDate();
@@ -2298,15 +2316,33 @@
     return h + '<div class="legend"><span><i class="a"></i>Now</span><span><i class="b"></i>Your first session</span></div>' +
       '<p class="hint gnote">Your e1RM against Strength Level’s standards for lifters your weight (' + f1(now) + ' kg). Their lifters log their best lifts, so it’s a gym crowd, not everyone: against the general public you’d rank far higher.</p></section>';
   }
+  // ----- Scope: one exercise and one period for the whole Trophies tab (hero, next up, bests; milestones take the exercise only) -----
+  function scopeWin() { var w = S.ui.bestWin; return w === 'custom' ? (S.ui.scopeFrom && S.ui.scopeTo ? w : 'all') : ['week', 'month', 'year', 'all'].indexOf(w) >= 0 ? w : 'all'; }
+  function periodName(win, R, short) { // "this month", "1–15 Nov"
+    if (win === 'week') return 'this week'; if (win === 'month') return short ? 'this month' : MONTHS_LONG[+R[1].slice(5, 7) - 1] + ' so far'; if (win === 'year') return short ? 'this year' : R[1].slice(0, 4) + ' so far';
+    if (win === 'custom') return R[0].slice(5, 7) === R[1].slice(5, 7) ? +R[0].slice(8) + '–' + fmtShort(R[1]) : fmtShort(R[0]) + ' – ' + fmtShort(R[1]);
+    return 'all time';
+  }
+  function scope(st) {
+    var win = scopeWin(), exf = S.ui.bestEx && st.EX[S.ui.bestEx] ? S.ui.bestEx : null, R = bestsRange(win);
+    var r = lensOf(st, R[0], R[1], exf), prev = R[2] ? lensOf(st, R[2], R[3], exf) : null, bodies = 0;
+    st.ws.forEach(function (w) { if (w.date < R[0] || w.date > R[1]) return; var b = bwOn(w.date) || bwNow(); if (!b) return;
+      w.entries.forEach(function (e) { if (exf && e.ex !== exf) return; var x = st.EX[e.ex]; if (!x) return; e.sets.forEach(function (q) { bodies += setKg(x, q, bodyFor(w.date)) / b; }); }); });
+    return { win: win, exf: exf, R: R, r: r, prev: prev, total: r.total / 1000, bodies: win === 'all' && !exf ? st.bodies : bodies, whole: win === 'all' && !exf, exName: exf ? st.EX[exf].name : '', period: periodName(win, R) };
+  }
+  function scopeBar(st) {
+    var sc = scope(st);
+    return '<div class="scopebar"><button type="button" class="pick small' + (sc.exf ? ' on' : '') + '" data-act="bestEx" aria-label="Exercise: ' + esc(sc.exf ? sc.exName : 'all exercises') + '. Change"><span>' + esc(sc.exf ? sc.exName : 'All exercises') + '</span>' + I.down + '</button>' +
+      '<button type="button" class="pick small' + (sc.win !== 'all' ? ' on' : '') + '" data-act="scopeWin" aria-label="Period: ' + esc(sc.period) + '. Change"><span>' + esc(sc.win === 'all' ? 'All time' : sc.period.charAt(0).toUpperCase() + sc.period.slice(1)) + '</span>' + I.down + '</button></div>';
+  }
   function bestsCard(st) {
-    var win = ['week', 'month', 'year', 'all'].indexOf(S.ui.bestWin) >= 0 ? S.ui.bestWin : 'all';
+    var win = scopeWin();
     var exf = S.ui.bestEx && st.EX[S.ui.bestEx] ? S.ui.bestEx : null, R = bestsRange(win);
     var r = lensOf(st, R[0], R[1], exf), A = win === 'all' ? r : lensOf(st, '0000-00-00', '9999-12-31', exf);
-    var span = win === 'week' ? fmtDay(R[0], true).replace(/ \d+ \w+$/, '') + ' ' + fmtShort(R[0]) + ' – ' + fmtShort(R[1]) : win === 'month' ? MONTHS_LONG[+R[1].slice(5, 7) - 1] + ' so far' : win === 'year' ? R[1].slice(0, 4) + ' so far' : (st.ws.length ? 'since ' + fmtShort(st.ws[0].date) : '');
+    var span = win === 'week' ? fmtDay(R[0], true).replace(/ \d+ \w+$/, '') + ' ' + fmtShort(R[0]) + ' – ' + fmtShort(R[1]) : win === 'month' ? MONTHS_LONG[+R[1].slice(5, 7) - 1] + ' so far' : win === 'year' ? R[1].slice(0, 4) + ' so far' : win === 'custom' ? periodName(win, R) : (st.ws.length ? 'since ' + fmtShort(st.ws[0].date) : '');
     var h = '<section class="card bests"><div class="mhead"><h2 class="section-title">Your bests</h2><span class="hint">' + span + '</span></div>' +
-      '<div class="lensbar"><div class="lseg" role="group" aria-label="Period">' + [['week', 'Week'], ['month', 'Month'], ['year', 'Year'], ['all', 'All']].map(function (o) { return '<button type="button" class="' + (o[0] === win ? 'on' : '') + '" aria-pressed="' + (o[0] === win) + '" data-act="bestWin" data-v="' + o[0] + '">' + o[1] + '</button>'; }).join('') + '</div>' +
-      exPickBtn(st, exf) + '</div>';
-    if (!r.n) return h + '<p class="hint">Nothing logged ' + (win === 'all' ? 'yet' : 'this ' + R[4] + ' yet') + (exf ? ' for ' + esc(st.EX[exf].name) : '') + '.</p>' + msLink(st) + '</section>';
+      '';
+    if (!r.n) return h + '<p class="hint">Nothing logged ' + (win === 'all' ? 'yet' : win === 'custom' ? 'in these dates' : 'this ' + R[4] + ' yet') + (exf ? ' for ' + esc(st.EX[exf].name) : '') + '.</p>' + msLink(st) + '</section>';
     var rows = [];
     if (r.rep) rows.push({ label: 'Heaviest rep', kg: r.rep.v, where: lensWhere(r.rep, 'rep', st), best: r.rep.v >= A.rep.v - 1e-9, tiers: MS_TIERS.Rep });
     if (r.set) rows.push({ label: 'Biggest set', kg: r.set.v, where: lensWhere(r.set, 'set', st), best: r.set.v >= A.set.v - 1e-9, tiers: MS_TIERS.Set });
@@ -2316,7 +2352,7 @@
     h += stairHTML(rows, Math.max(r.total, 1), win !== 'all') + '<p class="hint gnote">' + (win !== 'all' ? '★ marks a best ever. ' : '') + 'Each faint line is ten times the one before.</p>';
     if (R[2]) {
       var p = lensOf(st, R[2], R[3], exf), dlt = r.total - p.total;
-      h += '<div class="cmpline"><span>Same point last ' + R[4] + '</span><span><b class="num">' + (p.total ? fmtMass(p.total / 1000) : 'Nothing logged') + '</b>' + (p.total ? ' · <span class="' + (dlt >= 0 ? 'up' : 'down') + ' num">' + (dlt >= 0 ? '↑ ' : '↓ ') + fmtMass(Math.abs(dlt) / 1000) + '</span>' : '') + '</span></div>';
+      h += '<div class="cmpline"><span>' + (win === 'custom' ? 'The same number of days before' : 'Same point last ' + R[4]) + '</span><span><b class="num">' + (p.total ? fmtMass(p.total / 1000) : 'Nothing logged') + '</b>' + (p.total ? ' · <span class="' + (dlt >= 0 ? 'up' : 'down') + ' num">' + (dlt >= 0 ? '↑ ' : '↓ ') + fmtMass(Math.abs(dlt) / 1000) + '</span>' : '') + '</span></div>';
     }
     h += '<div class="counts"><div><span>Sessions</span><b class="num">' + r.n + '</b></div><div><span>Sets</span><b class="num">' + r.sets + '</b></div><div><span>Reps</span><b class="num">' + r.reps.toLocaleString('en-GB') + '</b></div><div><span>PRs</span><b class="num">' + r.prs + '</b></div></div>';
     return h + msLink(st) + '</section>';
@@ -2413,7 +2449,7 @@
     var h = homeHeader() + gymTabs(tab);
     if (tab === 'train') return h + startCard() + (S.gymStd == null ? levelCard(st) : '') + lastSessCard(st, ws) + weekCard(st) + teaserLine(st); // the one-off men's / women's question shows here until answered
     if (tab === 'lifts') return h + levelMini(st) + liftsList(st, ws);
-    if (tab === 'trophies') return h + heroGym(st) + nextUpCard(st) + bestsCard(st) + viewMilestones(st, true);
+    if (tab === 'trophies') return h + scopeBar(st) + heroGym(st) + nextUpCard(st) + bestsCard(st) + viewMilestones(st, true);
     return h + historyList(st, ws, EX);
   }
   // The next milestone in a list and how far you are from the last one you passed (for the mystery bars)
@@ -3097,6 +3133,17 @@
       });
       h += '<p class="hint pickfoot">' + left + ' more to unlock. Each one you pass becomes a unit.</p></div>';
       sheet('Count it in', h, { list: true, onPick: function (id) { if (id === '__new') { setTimeout(function () { unitSheet(null, true); }, 220); return; } var y = window.scrollY; S.ui.allUnit = id; save(); render(); window.scrollTo(0, y); } });
+    },
+    scopeWin: function () {
+      var cur = scopeWin(), t = todayISO(), row = function (id, name, sub) { return '<button type="button" class="pickrow' + (id === cur ? ' on' : '') + '" data-pick="' + id + '"><span>' + name + '</span><span class="num pr-r">' + sub + '</span></button>'; };
+      var sp = function (w) { var r = bestsRange(w); return fmtShort(r[0]) + ' – ' + fmtShort(r[1]); };
+      var f0 = S.ui.scopeFrom || addDays(t, -13), t0 = S.ui.scopeTo || t;
+      sheet('Period', '<div class="picklist">' + row('week', 'This week', sp('week')) + row('month', 'This month', sp('month')) + row('year', 'This year', sp('year')) + row('all', 'All time', '') +
+        '<span class="pickhd">Custom dates</span><div class="daterow"><label><span class="lab">From</span><input id="sc-from" class="text" type="date" value="' + f0 + '" max="' + t + '"></label><label><span class="lab">To</span><input id="sc-to" class="text" type="date" value="' + t0 + '" max="' + t + '"></label></div>' +
+        '<button type="button" class="btn secondary" data-pick="custom">Show these dates</button></div>', { list: true, onPick: function (id) {
+        var y = window.scrollY;
+        if (id === 'custom') { var a = document.getElementById('sc-from').value, b = document.getElementById('sc-to').value; if (!a || !b) return; if (a > b) { var tmp = a; a = b; b = tmp; } S.ui.scopeFrom = a; S.ui.scopeTo = b; }
+        S.ui.bestWin = id; save(); render(); window.scrollTo(0, y); } });
     },
     unitAdd: function () { unitSheet(null); },
     unitEdit: function (el) { unitSheet(myUnits().filter(function (q) { return q.id === el.dataset.id; })[0]); },
