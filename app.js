@@ -4,7 +4,7 @@
   'use strict';
 
   var KEY = 'purpleturtle.v1'; // kept from the app's old name so existing weigh-ins carry over
-  var VERSION = '2.33';
+  var VERSION = '2.34';
   var LB = 0.45359237;          // kg per lb
   var KCAL_PER_KG = 7700;       // approx. energy in 1 kg of body-weight change
   var ALPHA = 0.1;
@@ -269,7 +269,7 @@
       else if (e.target.hasAttribute('data-alt')) { close(); opts.onAlt(); }
       else if (pk && opts && opts.onPick) { close(); opts.onPick(pk.getAttribute('data-pick')); }
     });
-    document.body.appendChild(back); requestAnimationFrame(function () { back.classList.add('in'); });
+    tidyText(back); document.body.appendChild(back); requestAnimationFrame(function () { back.classList.add('in'); });
     (back.querySelector('.pickrow.on') || back.querySelector(opts && !opts.list ? '[data-ok]' : '[data-close]')).focus();
   }
   var toastT;
@@ -1915,6 +1915,7 @@
     return cv;
   }
   if (/sharetest/.test(location.search)) window.__lift = function () { return liftCanvas(gymStats()).toDataURL('image/png'); };
+  if (/sharetest/.test(location.search)) window.__fit = function (t, w, mode, font) { var x = document.createElement('canvas').getContext('2d'); x.font = font || "500 34px 'Mona Sans'"; return fitLines(x, t, w, mode).map(function (l) { return [l, Math.round(x.measureText(l).width)]; }); };
   function heroGym(st) {
     var u = unitOf(st), v = u === 'body' ? st.bodies : inUnit(st.total, u, st), lab = u === 'body' ? 'of you' : isGroup(u) ? '' : unitWord(v, u);
     var num = u === 't' ? f1(st.total) : unitNum(v);
@@ -2941,6 +2942,26 @@
   // ======================================================================
   // Render
   // ======================================================================
+  // Typesetting: keep things that belong together on one line. A number stays with the word after it ("58.8 t", "12 sessions",
+  // "8 Dec"), "×" stays with its numbers, "·" stays at the end of the line before, and "???" stays with its clue.
+  // CSS text-wrap (balance / pretty) does the rest on screen; fitLines does the same job on the share images.
+  var GLUE = [[/(^|[\s(])(a|an|the|of|to|in|on|at|by|with|for|from|my|your|and) (?=\S)/gi, '$1$2\u00a0'], [/(\d) (?=[A-Za-z%×À-ɏ])/g, '$1 '], [/ (×|·|=|–) /g, ' $1 '], [/× (?=\d)/g, '× '], [/\?\?\? /g, '??? '], [/(\d) (\d)/g, '$1 $2']];
+  function glue(t) { GLUE.forEach(function (g) { t = t.replace(g[0], g[1]); }); return t; }
+  function tidyText(root) {
+    if (!root || !document.createTreeWalker) return;
+    var tw = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null), n, out = [];
+    while ((n = tw.nextNode())) if (/[\d?×·=–] |\b(a|an|the|of|to|in|on|at|by|with|for|from|my|your|and) /i.test(n.nodeValue) && !(n.parentNode && /^(SCRIPT|STYLE|TEXTAREA)$/.test(n.parentNode.nodeName))) out.push(n);
+    out.forEach(function (t) { var g = glue(t.nodeValue); if (g !== t.nodeValue) t.nodeValue = g; });
+    // names with a hyphen and a number in them ("RX-78-2", "Enterprise-D") never break at the hyphen
+    tw = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null); out = [];
+    while ((n = tw.nextNode())) if (/[A-Za-z0-9]-[A-Za-z0-9]*\d|\d[A-Za-z0-9]*-[A-Za-z0-9]/.test(n.nodeValue) && n.parentNode && !n.parentNode.classList.contains('nw') && n.parentNode.nodeName !== 'TEXTAREA') out.push(n);
+    out.forEach(function (t) {
+      var parts = t.nodeValue.split(/([A-Za-z0-9]+(?:-[A-Za-z0-9]+)+)/); if (parts.length < 2) return;
+      var f = document.createDocumentFragment();
+      parts.forEach(function (q, i) { if (!q) return; if (i % 2 && /\d/.test(q)) { var sp = document.createElement('span'); sp.className = 'nw'; sp.textContent = q; f.appendChild(sp); } else f.appendChild(document.createTextNode(q)); });
+      t.parentNode.replaceChild(f, t);
+    });
+  }
   function render() {
     if (screen === 'setup') app.innerHTML = viewSetup();
     else if (screen === 'prompt') app.innerHTML = viewPrompt();
@@ -2948,6 +2969,7 @@
     app.className = 'app ' + (screen === 'home' ? 'home' : screen === 'prompt' ? 'promptscr' : screen === 'setup' ? 'setupscr' : 'settingsscr');
     var gymOn = screen === 'home' && S.gym && S.ui.section === 'gym';
     if (screen === 'home') { app.innerHTML = gymOn ? viewGym() : viewHome(); if (!gymOn) drawChart(); }
+    tidyText(app);
     if (S.training && S.training.active) { startTick(); if (gymOn) keepAwake(true); } else stopTick();
     if (screen === 'prompt') setTimeout(function () { var i = document.getElementById(units() === 'st' ? 'tw-st' : 'tw'); if (i) i.focus(); }, 60);
   }
@@ -3281,7 +3303,7 @@
       var cx = cxs[i], maxw = widths[i];
       x.font = '700 ' + size + 'px ' + FD;
       x.fillStyle = v('--text'); x.fillText(c[0], cx - (i ? 0 : 4), sy);
-      x.fillStyle = v('--muted'); x.font = '500 30px ' + F; linesDown(x, c[1], cx, sy + 50, maxw, 38);
+      x.fillStyle = v('--muted'); x.font = '500 30px ' + F; linesDown(x, c[1], cx, sy + 50, maxw, 38, 'balance');
       if (i) { x.strokeStyle = v('--line'); x.lineWidth = 2; x.beginPath(); x.moveTo(cx - GAP / 2, sy - 90); x.lineTo(cx - GAP / 2, sy + 80); x.stroke(); }
     });
 
@@ -3380,16 +3402,54 @@
     return cv;
   }
   if (/sharetest/.test(location.search)) window.__share = function (style, c3) { return shareCanvasD(model(), c3).toDataURL('image/png'); }; // for checking the image in tests only
-  function linesDown(x, text, X0, Y0, maxW, lh) { // wraps downwards from the first baseline
-    var words = text.split(' '), line = '', y = Y0;
-    words.forEach(function (w) { var t = line ? line + ' ' + w : w; if (x.measureText(t).width > maxW && line) { x.fillText(line, X0, y); y += lh; line = w; } else line = t; });
-    if (line) x.fillText(line, X0, y);
+  // Line breaking for the share images, like a small version of TeX's: the fewest lines the text needs, then of all the ways to
+  // break into that many, the one that scores best. Lines should be even (balance) or full with a decent last line (pretty);
+  // never split a number from its word or a "·", "×", "=" from its neighbours; avoid ending a line on a little word;
+  // prefer breaking after a full stop, comma or "·"; and never leave one word on its own at the end.
+  var SMALL = /^(a|an|the|of|in|on|to|at|by|for|and|or|with|my|your|is|=|·|×|–)$/i;
+  function fitLines(x, text, maxW, mode) {
+    var w = text.split(' ').filter(Boolean), N = w.length; if (N < 2) return [text];
+    var noBreak = function (i) { // no break between word i and i+1
+      return /^[−+]?[\d.,]+%?$/.test(w[i]) && /^[A-Za-z%×À-ɏ]/.test(w[i + 1]) || /^(×|·|=|–)$/.test(w[i + 1]) || /^(×|=)$/.test(w[i]) || w[i] === '???';
+    };
+    var wid = {}, W = function (a, b) { var k = a + ',' + b; return k in wid ? wid[k] : (wid[k] = x.measureText(w.slice(a, b).join(' ')).width); };
+    var lineCost = function (a, b, last, n) {
+      var lw = W(a, b); if (lw > maxW && b - a > 1) return Infinity;
+      var slack = (maxW - lw) / maxW, c = 0;
+      if (last) {
+        if (b - a === 1) c += 50; // one word on its own
+        if (lw < maxW * 0.33) c += 8 * (0.33 - lw / maxW) * 10;
+        if (mode === 'balance') c += slack * slack * 10;
+      } else {
+        c += slack * slack * 10;
+        if (SMALL.test(w[b - 1])) c += 3;
+        if (/[.!?]$/.test(w[b - 1])) c -= mode === 'balance' ? 1 : 3; else if (/[,;:]$/.test(w[b - 1]) || w[b - 1] === '·') c -= mode === 'balance' ? 0.5 : 1; // end of a sentence is the best place to break
+        if (noBreak(b - 1)) c += 25; // glue is a strong preference: only broken when nothing else fits
+      }
+      return c;
+    };
+    var bestFor = function (n) { // the best way to set all N words in n lines
+      var D = [], P = []; for (var k = 0; k <= n; k++) { D.push(new Array(N + 1).fill(Infinity)); P.push(new Array(N + 1).fill(-1)); } D[0][0] = 0;
+      for (k = 1; k <= n; k++) for (var b = 1; b <= N; b++) for (var a = k - 1; a < b; a++) {
+        if (D[k - 1][a] === Infinity) continue; var c = D[k - 1][a] + lineCost(a, b, k === n && b === N, n);
+        if (c < D[k][b]) { D[k][b] = c; P[k][b] = a; }
+      }
+      if (D[n][N] === Infinity) return null;
+      var lines = [], e = N; for (k = n; k > 0; k--) { var st = P[k][e]; lines.unshift(w.slice(st, e).join(' ')); e = st; }
+      return { lines: lines, cost: D[n][N] };
+    };
+    if (W(0, N) <= maxW) return [text];
+    var n = 1, lw = 0; w.forEach(function (_, i) { var ww = W(i, i + 1), sp = lw ? x.measureText(' ').width : 0; if (lw && lw + sp + ww > maxW) { n++; lw = ww; } else lw += sp + ww; }); // greedy count
+    for (var k = n; k <= N; k++) { var r = bestFor(k); if (r) return r.lines; } // glued words can need an extra line or two
+    var out = [], cur = ''; w.forEach(function (q) { var t = cur ? cur + ' ' + q : q; if (cur && x.measureText(t).width > maxW) { out.push(cur); cur = q; } else cur = t; }); // too narrow for the rules: plain wrapping
+    return out.concat(cur ? [cur] : []);
   }
-  function wrapText(x, text, X0, Y0, maxW, lh) {
-    var words = text.split(' '), line = '', lines = [];
-    words.forEach(function (w) { var t2 = line ? line + ' ' + w : w; if (x.measureText(t2).width > maxW && line) { lines.push(line); line = w; } else line = t2; });
-    lines.push(line);
-    lines.slice(0, 2).forEach(function (l, i) { x.fillText(l, X0, Y0 + i * lh - (lines.length > 1 ? lh : 0)); });
+  function linesDown(x, text, X0, Y0, maxW, lh, mode) { // wraps downwards from the first baseline
+    fitLines(x, text, maxW, mode || 'pretty').forEach(function (l, i) { x.fillText(l, X0, Y0 + i * lh); });
+  }
+  function wrapText(x, text, X0, Y0, maxW, lh) { // up to two lines, ending on Y0
+    var lines = fitLines(x, text, maxW, 'pretty').slice(0, 2);
+    lines.forEach(function (l, i) { x.fillText(l, X0, Y0 + i * lh - (lines.length > 1 ? lh : 0)); });
   }
   function roundRect(x, a, b, w, h, r) { x.beginPath(); x.moveTo(a + r, b); x.arcTo(a + w, b, a + w, b + h, r); x.arcTo(a + w, b + h, a, b + h, r); x.arcTo(a, b + h, a, b, r); x.arcTo(a, b, a + w, b, r); x.closePath(); }
 
