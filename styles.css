@@ -926,3 +926,8 @@ svg { display: block; }
 /* typesetting: even headings, no lonely last words in paragraphs (Firefox just wraps normally) */
 h1, h2, h3, .section-title, .sheet-title, .t-title, .ex-name, .reveal h2, .ghero-grp, .nu-name, .tz-name, .mtx b, .k, .eyebrow, .stair-meta .r, .stair-meta .w, .pnext, .reveal .k { text-wrap: balance; }
 p, li, .hint, .ghero-say, .mtx span, .explain, .newunit span, .alldone, .sheet-body { text-wrap: pretty; }
+
+/* what each milestone object is, franchise first */
+.mtx span.what { color: var(--soft); }
+.ghero-say .what { color: var(--text); font-weight: 600; }
+.reveal p.what { color: var(--text); font-weight: 600; font-size: var(--fs-small); line-height: 1.25rem; margin-top: -4px; }
