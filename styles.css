@@ -904,3 +904,21 @@ svg { display: block; }
 .reveal .newunit b { color: var(--text); }
 .reveal .newunit .linkbtn { align-self: flex-start; padding: 0; margin-top: 4px; min-height: 32px; }
 .reveal .newunit .used { color: var(--text); font-weight: 600; margin-top: 6px; }
+
+/* your own units */
+.ghero-acts { display: flex; align-items: center; gap: var(--s2); min-width: 0; justify-content: flex-end; }
+.ghero-acts .iconbtn { width: 40px; height: 40px; background: var(--raised); color: var(--muted); }
+.ghero-acts .pick.small { max-width: none; }
+.ghero-top .ghero-acts { max-width: 70%; }
+.pickrow.add { color: var(--accent); font-weight: 600; }
+#myunits { display: flex; flex-direction: column; gap: var(--s3); }
+#myunits .list { margin: 0; }
+.urow .ubtn { flex: 1; display: flex; align-items: center; gap: var(--s3); min-height: var(--h-m); border: none; background: transparent; color: var(--text); font: inherit; text-align: left; padding: var(--s2) 0; }
+.urow .ubtn .d { display: flex; flex-direction: column; gap: 2px; flex: 1; }
+.urow .ubtn .d b { font-weight: 600; }
+.urow .ubtn .d .hint { font-size: var(--fs-small); }
+.sheet .wrow { display: flex; gap: var(--s2); align-items: center; }
+.sheet .wrow .grow { flex: 1; min-width: 0; }
+.sheet .seg.small button { min-width: 44px; }
+.sheet .lab .opt { font-weight: 400; }
+.sheet .field .text { font-family: var(--font-text); font-size: 1.0625rem; font-weight: 500; letter-spacing: 0; }

@@ -4,7 +4,7 @@
   'use strict';
 
   var KEY = 'purpleturtle.v1'; // kept from the app's old name so existing weigh-ins carry over
-  var VERSION = '2.32';
+  var VERSION = '2.33';
   var LB = 0.45359237;          // kg per lb
   var KCAL_PER_KG = 7700;       // approx. energy in 1 kg of body-weight change
   var ALPHA = 0.1;
@@ -265,7 +265,7 @@
     back.addEventListener('click', function (e) {
       var pk = e.target.closest('[data-pick]');
       if (e.target === back || e.target.hasAttribute('data-close')) close();
-      else if (e.target.hasAttribute('data-ok')) { close(); opts.onOk(back); }
+      else if (e.target.hasAttribute('data-ok')) { if (opts.check && !opts.check(back)) return; close(); opts.onOk(back); } // check: stay open when something's missing
       else if (e.target.hasAttribute('data-alt')) { close(); opts.onAlt(); }
       else if (pk && opts && opts.onPick) { close(); opts.onPick(pk.getAttribute('data-pick')); }
     });
@@ -1355,6 +1355,7 @@
       (S.gym ? '<div class="group"><div class="lrow"><span class="lbl">Count bodyweight exercises</span>' + seg('gymBody', [['0', 'Off'], ['1', 'On']], S.gymBody ? '1' : '0') + '</div>' +
         '<p class="hint">Adds your bodyweight × reps for pull-ups and other bodyweight exercises to weight lifted and milestones, using your trend weight that day. Band help can’t be measured, so banded sets count as full bodyweight.</p></div>' : '') +
       (S.gym ? '<div class="group">' + gymFileBtn('Import workouts', 'btn secondary') + '<p class="hint">' + (hasWorkouts() ? S.training.workouts.length + ' workouts so far. ' : '') + 'Add sessions from Gym Log or a workout history file. Sessions you already have are skipped.</p></div>' : '') + '</section>';
+    if (S.gym) h += unitsCard();
     h += '<section class="card"><h2 class="section-title">Goal</h2>' + seg('goal', [['lose', 'Lose'], ['maintain', 'Maintain'], ['gain', 'Gain'], ['track', 'Track']], p.goal, true);
     if (p.goal === 'maintain') h += maintainFields('s-goal', 'settings', p.target, p.tol || 1, 'tol', true);
     else if (p.goal === 'track') h += '<p class="hint">Just your trend and weigh-ins: no targets, no pace colours.</p>';
@@ -1775,41 +1776,149 @@
     var t = n.replace(/ \([^)]*\)$/, '').replace(/,.*$/, '').replace(/^(A|An) /, '').replace(/^The (?=[A-Z])/, '').replace(/^The /, '');
     return one ? t : /(s|x|ch|sh)$/.test(t) ? t + 'es' : t + 's';
   }
+  // Your own units (Settings → Your units): { id, name, plural, kg, note }
+  function myUnits() { return S.myUnits || (S.myUnits = []); }
+  function myUnit(u) { return typeof u === 'string' && u.indexOf('c:') === 0 ? myUnits().filter(function (q) { return 'c:' + q.id === u; })[0] || null : null; }
+  function autoPlural(n) { return /(s|x|ch|sh)$/i.test(n) ? n + 'es' : /[^aeiou]y$/i.test(n) && !/^[A-Z]/.test(n) ? n.slice(0, -1) + 'ies' : n + 's'; } // names keep their y: Buffys
   function isGroup(n) { return /^(Every|All) /.test(n); } // "every Saturn V ever launched": counted as "× …"
   function unitOf(st) {
     var u = S.ui.allUnit || 't';
     if (STD_UNITS.some(function (x) { return x[0] === u; })) return u === 'body' && !st.bodies ? 't' : u;
+    if (myUnit(u)) return u;
     return MS_GOT[u] ? u : 't'; // only things you've unlocked
   }
   function inUnit(t, u, st) { // tonnes → the chosen unit
-    return u === 't' ? t : u === 'kg' ? t * 1000 : u === 'lb' ? t * 2204.62 : u === 'st' ? t * 157.473 : u === 'body' ? t * 1000 / (bwNow() || 80) : t / MILESTONES.filter(function (m) { return m[0] === u; })[0][2];
+    return u === 't' ? t : u === 'kg' ? t * 1000 : u === 'lb' ? t * 2204.62 : u === 'st' ? t * 157.473 : u === 'body' ? t * 1000 / (bwNow() || 80) : myUnit(u) ? t * 1000 / myUnit(u).kg : t / MILESTONES.filter(function (m) { return m[0] === u; })[0][2];
   }
-  function unitNum(v) { // 1,026 · 76.4 · 2.34
+  function unitNum(v) { // 1,026 · 76.4 · 2.34 · 14.7 million
+    if (v >= 1e9) return (Math.round(v / 1e8) / 10) + ' billion';
+    if (v >= 1e6) return (Math.round(v / 1e5) / 10) + ' million';
     return v >= 1000 ? Math.round(v).toLocaleString('en-GB') : v >= 100 ? String(Math.round(v)) : v >= 10 ? (Math.round(v * 10) / 10).toFixed(1) : v >= 0.995 ? (Math.round(v * 100) / 100).toFixed(2) : String(Number(v.toPrecision(2)));
   }
-  function unitWord(v, u) { var x = STD_UNITS.filter(function (q) { return q[0] === u; })[0]; return x ? x[2] : isGroup(u) ? '' : unitNoun(u, unitNum(v) === '1.00'); }
+  function unitWord(v, u) { var c = myUnit(u); if (c) return unitNum(v) === '1.00' ? c.name : c.plural || autoPlural(c.name); var x = STD_UNITS.filter(function (q) { return q[0] === u; })[0]; return x ? x[2] : isGroup(u) ? '' : unitNoun(u, unitNum(v) === '1.00'); }
   function unitAmt(t, u, st, html) { // "62 Charizards", "× every Saturn V ever launched"
     var v = inUnit(t, u, st), n = unitNum(v), w = unitWord(v, u);
     if (u === 't') return fmtMass(t);
     if (isGroup(u)) return n + ' × ' + msName(u);
     return n + ' ' + w;
   }
-  function unitLabel(u) { var x = STD_UNITS.filter(function (q) { return q[0] === u; })[0]; return x ? x[1] : unitNoun(u, false).charAt(0).toUpperCase() + unitNoun(u, false).slice(1); }
+  function unitLabel(u) { var c = myUnit(u); if (c) { var pl = c.plural || autoPlural(c.name); return pl.charAt(0).toUpperCase() + pl.slice(1); } var x = STD_UNITS.filter(function (q) { return q[0] === u; })[0]; return x ? x[1] : unitNoun(u, false).charAt(0).toUpperCase() + unitNoun(u, false).slice(1); }
   function unitMeta(st, u) { // the line under the number: what one of these is
     var me = bwNow();
     if (u === 't') return '1 tonne is 1,000 kg. Every set’s weight × reps, added up' + (st.ws.length ? ' since ' + fmtDay(st.ws[0].date) : '') + '.';
     if (u === 'kg') return 'Every set’s weight × reps, added up' + (st.ws.length ? ' since ' + fmtDay(st.ws[0].date) : '') + '.';
     if (u === 'lb') return '1 kg is 2.205 lb. Every set’s weight × reps, added up.';
     if (u === 'st') return '1 stone is 14 lb, or 6.35 kg. Every set’s weight × reps, added up.';
+    var c = myUnit(u); if (c) return '<b>' + esc(c.name) + '</b> · <span class="num">' + esc(fmtUnitKg(c.kg)) + '</span> each · your own unit' + (c.note ? '<br>' + esc(c.note) : '');
     if (u === 'body') return 'Each session measured against what you weighed that day. One of you today: <b class="num">' + f1(me) + ' kg</b>.';
     var m = MILESTONES.filter(function (q) { return q[0] === u; })[0], by = st.unlockBy[u], d = st.unlock[u];
     var how = m[1] === 'Rep' ? 'in one rep' : m[1] === 'Set' ? 'in one set' : m[1] === 'Session' ? 'in one session' : 'all time';
     return '<b>' + esc(msShort(u, true)) + '</b> · <span class="num">' + fmtMass(m[2]) + '</span> each' + (m[3] ? ' · fiction' : '') + '<br>' + esc(MS_INFO[u] || '') + '. Unlocked ' + fmtDay(d) + ', ' + how + '.';
   }
+  function unitsCard() {
+    var L = myUnits();
+    return '<section class="card" id="myunits"><h2 class="section-title">Your units</h2><p class="hint">Count your lifting in anything you like: your dog, your car, a bag of sugar. They show under Custom in the unit picker on Trophies.</p>' +
+      (L.length ? '<div class="list">' + L.map(function (c) {
+        return '<div class="row urow"><button type="button" class="ubtn" data-act="unitEdit" data-id="' + esc(c.id) + '"><span class="d"><b>' + esc(c.name) + '</b>' + (c.note ? '<span class="hint">' + esc(c.note) + '</span>' : '') + '</span><span class="w num">' + esc(fmtUnitKg(c.kg)) + '</span></button>' +
+          '<button type="button" class="iconbtn" data-act="unitDel" data-id="' + esc(c.id) + '" aria-label="Delete ' + esc(c.name) + '">' + I.x + '</button></div>';
+      }).join('') + '</div>' : '') +
+      '<button type="button" class="btn secondary" data-act="unitAdd">Add a unit</button></section>';
+  }
+  function fmtUnitKg(kg) { // in your units where it reads well: 24 kg, 53 lb, 2.3 g, 1.3 t
+    if (kg < 1) return numFmt(Math.round(kg * 1000 * 10) / 10) + ' g';
+    if (kg >= 10000) return fmtMass(kg / 1000);
+    if (kg >= 1000) return Math.round(kg).toLocaleString('en-GB') + ' kg';
+    return units() === 'kg' ? numFmt(Math.round(kg * 10) / 10) + ' kg' : numFmt(Math.round(kg * 2.20462 * 10) / 10) + ' lb';
+  }
+  function unitSheet(c, fromPicker) { // add or change one of your units
+    var wu = c ? (c.kg < 1 ? 'g' : c.kg >= 1000 ? 't' : units() === 'kg' ? 'kg' : 'lb') : units() === 'kg' ? 'kg' : 'lb';
+    var wv = c ? (wu === 'g' ? c.kg * 1000 : wu === 't' ? c.kg / 1000 : wu === 'lb' ? c.kg * 2.20462 : c.kg) : '';
+    var h = '<div class="field"><label class="lab" for="u-name">Name</label><input id="u-name" class="text" type="text" maxlength="40" placeholder="Buffy, my car, a Lego brick" value="' + esc(c ? c.name : '') + '"></div>' +
+      '<div class="field"><span class="lab">Weighs</span><div class="wrow"><input id="u-kg" class="text num grow" type="number" inputmode="decimal" step="any" aria-label="Weight" value="' + (c ? numFmt(Math.round(wv * 1000) / 1000) : '') + '">' +
+      '<div class="seg small" role="group" aria-label="Weight unit">' + ['g', 'kg', 'lb', 't'].map(function (k) { return '<button type="button" data-u="' + k + '" aria-pressed="' + (k === wu) + '">' + k + '</button>'; }).join('') + '</div></div></div>' +
+      '<div class="field"><label class="lab" for="u-pl">Plural <span class="opt">(optional)</span></label><input id="u-pl" class="text" type="text" maxlength="44" placeholder="' + esc(c ? autoPlural(c.name) : 'We’ll add an s') + '" value="' + esc(c && c.plural ? c.plural : '') + '"></div>' +
+      '<div class="field"><label class="lab" for="u-note">Note <span class="opt">(optional)</span></label><input id="u-note" class="text" type="text" maxlength="60" placeholder="Weighed on the bathroom scale" value="' + esc(c && c.note ? c.note : '') + '"></div>';
+    var read = function (back) { var v = parseFloat(back.querySelector('#u-kg').value), uu = back.querySelector('.seg [aria-pressed=true]').dataset.u; return { name: back.querySelector('#u-name').value.trim(), kg: uu === 'g' ? v / 1000 : uu === 'lb' ? v / 2.20462 : uu === 't' ? v * 1000 : v }; };
+    sheet(c ? 'Change ' + c.name : 'Make your own unit', h, { ok: c ? 'Save' : 'Add unit', check: function (back) {
+      var r = read(back), ok = r.name && r.kg >= 0.001 && r.kg <= 1e12;
+      if (!ok) { toast(!r.name ? 'Give it a name' : 'Give it a weight (at least 1 g)', 'err'); (back.querySelector(!r.name ? '#u-name' : '#u-kg')).focus(); }
+      return ok;
+    }, onOk: function (back) {
+      var r = read(back), name = r.name, kg = r.kg;
+      var o = c || { id: Date.now().toString(36) }; o.name = name; o.kg = kg; o.plural = back.querySelector('#u-pl').value.trim() || ''; o.note = back.querySelector('#u-note').value.trim() || '';
+      if (!c) myUnits().push(o);
+      if (fromPicker || !c) S.ui.allUnit = 'c:' + o.id; // a new unit goes straight onto Trophies
+      save(); render(); toast(c ? 'Saved' : 'Added ' + name);
+    } });
+    var bk = document.querySelector('.sheet-back:last-child');
+    if (bk) { bk.querySelectorAll('.seg [data-u]').forEach(function (b) { b.addEventListener('click', function () { bk.querySelectorAll('.seg [data-u]').forEach(function (q) { q.setAttribute('aria-pressed', String(q === b)); }); }); });
+      var nm = bk.querySelector('#u-name'), pl = bk.querySelector('#u-pl'); nm.addEventListener('input', function () { pl.placeholder = nm.value.trim() ? autoPlural(nm.value.trim()) : 'We’ll add an s'; }); if (!c) nm.focus(); }
+  }
+  // ----- Share image for lifting: the total in your chosen unit, and how it built up -----
+  function shareLift() {
+    var ready = [ICON_IMG.decode ? ICON_IMG.decode().catch(function () {}) : null];
+    if (document.fonts && document.fonts.load) ready.push(document.fonts.load("700 104px 'Hubot Sans'"), document.fonts.load("500 34px 'Mona Sans'"), document.fonts.load("600 30px 'Mona Sans'"));
+    Promise.all(ready).then(go, go);
+    function go() { shareBlob(liftCanvas(gymStats()), 'terrapin-lifting.png', 'My lifting'); }
+  }
+  function shareBlob(cv, name, title) {
+    cv.toBlob(function (blob) {
+      if (!blob) { toast('Couldn’t make the image', 'err'); return; }
+      var file = new File([blob], name, { type: 'image/png' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) navigator.share({ files: [file], title: title }).catch(function () {});
+      else { var url = URL.createObjectURL(blob), a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(url); }, 4000); }
+    }, 'image/png');
+  }
+  function liftCanvas(st) {
+    var cs = getComputedStyle(document.documentElement), v = function (n) { return cs.getPropertyValue(n).trim(); };
+    var W = 1080, H = 1350, P = 90, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    var x = cv.getContext('2d'), F = "'Mona Sans', system-ui, sans-serif", FD = "'Hubot Sans', 'Mona Sans', system-ui, sans-serif";
+    x.fillStyle = v('--bg'); x.fillRect(0, 0, W, H); x.textBaseline = 'alphabetic'; x.lineJoin = 'round'; x.lineCap = 'round';
+    var IS = 104, iy = 84;
+    x.save(); roundRect(x, P, iy, IS, IS, IS * 0.2237); x.clip();
+    if (ICON_IMG.complete && ICON_IMG.naturalWidth) x.drawImage(ICON_IMG, P, iy, IS, IS); else { x.fillStyle = '#6F4ECF'; x.fillRect(P, iy, IS, IS); }
+    x.restore();
+    var addr = window.__addr || (location.host + location.pathname).replace(/index\.html$/, '').replace(/\/$/, '');
+    x.fillStyle = v('--text'); x.font = '700 54px ' + FD; x.fillText('Terrapin', P + IS + 28, iy + 50);
+    x.fillStyle = v('--muted'); x.font = '500 28px ' + F; x.fillText(addr, P + IS + 28, iy + 92);
+    var u = unitOf(st), ws = st.ws, first = ws[0].date, who = S.profile.name ? S.profile.name + '’s' : 'My';
+    x.fillStyle = v('--muted'); x.font = '500 34px ' + F; x.fillText(who + ' lifting · ' + fmtDay(first) + ' – ' + fmtDate(todayISO()), P, 296);
+    // the number, in the chosen unit, as big as fits
+    var val = u === 'body' ? st.bodies : inUnit(st.total, u, st), num = u === 't' ? f1(st.total) : unitNum(val), word = u === 'body' ? 'of me' : isGroup(u) ? '× ' + msName(u) : unitWord(val, u);
+    var sz = 230; x.font = '700 ' + sz + 'px ' + FD; while (x.measureText(num).width > W - 2 * P && sz > 120) { sz -= 6; x.font = '700 ' + sz + 'px ' + FD; }
+    x.fillStyle = v('--text'); x.fillText(num, P - 6, 300 + sz * 0.95);
+    var wy = 300 + sz * 0.95 + 120, wsz = 80; x.font = '700 ' + wsz + 'px ' + FD; while (x.measureText(word).width > W - 2 * P && wsz > 44) { wsz -= 4; x.font = '700 ' + wsz + 'px ' + FD; }
+    x.fillStyle = v('--accent'); x.fillText(word, P, wy);
+    // what one unit is
+    var c = myUnit(u), m = MILESTONES.filter(function (q) { return q[0] === u; })[0], me = bwNow();
+    var say = c ? 'One ' + c.name + ' = ' + fmtUnitKg(c.kg) + '. That’s ' + fmtMass(st.total) + ' lifted in ' + ws.length + ' sessions.'
+      : m ? 'One ' + unitNoun(u, true) + ' = ' + fmtMass(m[2]) + (m[3] ? ' (fiction)' : '') + '. That’s ' + fmtMass(st.total) + ' lifted in ' + ws.length + ' sessions.'
+      : u === 'body' ? 'Each session measured against my weight that day. That’s ' + fmtMass(st.total) + ' lifted in ' + ws.length + ' sessions.'
+      : 'Every set’s weight × reps, added up over ' + ws.length + ' sessions.';
+    x.fillStyle = v('--soft') || v('--muted'); x.font = '500 34px ' + F; var sy = wy + 72; linesDown(x, say, P, sy, W - 2 * P, 46);
+    // how it built up: running total by session, in the same unit
+    var EX = exMap(), run = 0, runB = 0, pts = ws.map(function (w) { var k = sessKg(w, EX) / 1000; run += k; var b = bwOn(w.date) || me; if (b) runB += k * 1000 / b; return { n: dn(w.date), v: u === 'body' ? runB : inUnit(run, u, st) }; });
+    var x0 = pts[0].n - 1, x1 = dn(todayISO()), chY = 800, chH = 360, PB = 56, CW = W - 2 * P, hi = pts[pts.length - 1].v * 1.08;
+    var X = function (n) { return P + (n - x0) / Math.max(1, x1 - x0) * CW; }, Y = function (q) { return chY + (1 - q / hi) * (chH - PB); };
+    x.strokeStyle = v('--line'); x.lineWidth = 2; x.beginPath(); x.moveTo(P, chY + chH - PB); x.lineTo(P + CW, chY + chH - PB); x.stroke();
+    x.fillStyle = v('--muted'); x.font = '500 30px ' + F; var lastR = -1e9;
+    xTicks(x0, x1, 'all').forEach(function (tk) { var lx = X(tk.n), w = x.measureText(tk.label).width, l = Math.max(P, Math.min(P + CW - w, lx - w / 2)); if (l < lastR + 24) return; lastR = l + w; x.fillText(tk.label, l, chY + chH - 14); });
+    var path = function () { x.beginPath(); x.moveTo(X(x0), Y(0)); pts.forEach(function (q, i) { x.lineTo(X(q.n), Y(i ? pts[i - 1].v : 0)); x.lineTo(X(q.n), Y(q.v)); }); x.lineTo(X(x1), Y(pts[pts.length - 1].v)); };
+    var grad = x.createLinearGradient(0, chY, 0, chY + chH - PB); grad.addColorStop(0, v('--accent')); grad.addColorStop(1, v('--bg'));
+    path(); x.lineTo(X(x1), Y(0)); x.closePath(); x.globalAlpha = 0.22; x.fillStyle = grad; x.fill(); x.globalAlpha = 1;
+    path(); x.strokeStyle = v('--accent'); x.lineWidth = 7; x.stroke();
+    x.fillStyle = v('--accent'); pts.forEach(function (q) { x.beginPath(); x.arc(X(q.n), Y(q.v), 7, 0, Math.PI * 2); x.fill(); });
+    // footer: sessions · sets · heaviest rep
+    var sets = ws.reduce(function (a, w) { return a + sessSets(w); }, 0), cols = [[String(ws.length), 'sessions'], [sets.toLocaleString('en-GB'), 'sets'], [st.bestRep ? numFmt(st.bestRep.kg) + ' kg' : '–', 'heaviest rep']];
+    var fy = 1276, cw = (W - 2 * P) / 3;
+    cols.forEach(function (col, i) { var cx = P + i * cw; x.fillStyle = v('--text'); x.font = '700 56px ' + FD; x.fillText(col[0], cx, fy - 40); x.fillStyle = v('--muted'); x.font = '500 30px ' + F; x.fillText(col[1], cx, fy); });
+    return cv;
+  }
+  if (/sharetest/.test(location.search)) window.__lift = function () { return liftCanvas(gymStats()).toDataURL('image/png'); };
   function heroGym(st) {
     var u = unitOf(st), v = u === 'body' ? st.bodies : inUnit(st.total, u, st), lab = u === 'body' ? 'of you' : isGroup(u) ? '' : unitWord(v, u);
     var num = u === 't' ? f1(st.total) : unitNum(v);
-    var h = '<div class="ghero"><div class="ghero-top"><span class="eyebrow">Lifted, all time</span><button type="button" class="pick small on" data-act="allUnit" aria-label="Unit: ' + esc(unitLabel(u)) + '. Change"><span>' + esc(unitLabel(u)) + '</span>' + I.down + '</button></div>' +
+    var h = '<div class="ghero"><div class="ghero-top"><span class="eyebrow">Lifted, all time</span><span class="ghero-acts"><button type="button" class="iconbtn" data-act="shareLift" aria-label="Share as an image">' + I.share + '</button><button type="button" class="pick small on" data-act="allUnit" aria-label="Unit: ' + esc(unitLabel(u)) + '. Change"><span>' + esc(unitLabel(u)) + '</span>' + I.down + '</button></span></div>' +
       '<span class="ghero-num num' + (num.length > 6 ? ' long' : '') + '">' + (isGroup(u) ? num + '<span class="u">×</span>' : num) + (lab ? '<span class="u">' + esc(lab) + '</span>' : '') + '</span>' +
       (isGroup(u) ? '<span class="ghero-grp">' + esc(msName(u)) + '</span>' : '');
     return h + '<p class="ghero-say">' + unitMeta(st, u) + '</p></div>';
@@ -1820,7 +1929,7 @@
     var from = p ? p[2] : 0, pc = Math.max(0, Math.min(1, (st.total - from) / (n[2] - from)));
     var amt = function (x) { return u === 'body' ? unitNum(x * 1000 / (bwNow() || 80)) + ' of you' : unitAmt(x, u, st); };
     var go = n[2] - st.total, at = u === 'body' ? unitNum(st.bodies + go * 1000 / (bwNow() || 80)) + ' of you' : amt(n[2]); // own bodies: what you've done so far, plus the rest at today's weight
-    if (at.length > 14) at = at.replace(/^([\d.,]+).*$/, '$1'); // long names: just the number on the right
+    if (at.length > 14) at = at.replace(/^([\d.,]+( million| billion)?).*$/, '$1'); // long names: just the number on the right
     return '<section class="card nextup"><div class="mhead"><span class="eyebrow">Next up, all time</span><span class="hint num">' + Math.round(pc * 100) + '%</span></div>' +
       '<p class="nu-name"><b class="mys">???</b> ' + esc(msClue(n).charAt(0).toUpperCase() + msClue(n).slice(1)) + '</p>' + progressBar(st.total, from, n[2]) +
       '<div class="pnext"><span><b class="num">' + esc(amt(go)) + ' to go</b></span><span class="num nw">at ' + esc(at) + '</span></div></section>';
@@ -2921,14 +3030,23 @@
     allUnit: function () {
       var st = gymStats(), cur = unitOf(st), row = function (id, name, right) { return '<button type="button" class="pickrow' + (id === cur ? ' on' : '') + '" data-pick="' + esc(id) + '"><span>' + esc(name) + '</span><span class="num pr-r">' + right + '</span></button>'; };
       var me = bwNow(), h = '<div class="picklist"><span class="pickhd">Standard</span>' + STD_UNITS.filter(function (x) { return x[0] !== 'body' || st.bodies; }).map(function (x) { return row(x[0], x[1], x[0] === 'body' ? f1(me) + ' kg today' : ''); }).join('');
+      h += '<span class="pickhd">Custom</span>' + myUnits().map(function (c) { return row('c:' + c.id, c.name, fmtUnitKg(c.kg)); }).join('') +
+        '<button type="button" class="pickrow add" data-pick="__new"><span>+ Make your own unit</span></button>';
       var got = MILESTONES.filter(function (m) { return st.unlock[m[0]]; }), left = MILESTONES.length - got.length;
       UNIT_CATS.forEach(function (c) {
         var ms = got.filter(function (m) { return MS_CAT[m[0]] === c; }); if (!ms.length) return;
         h += '<span class="pickhd">' + esc(c) + '</span>' + ms.map(function (m) { return row(m[0], msShort(m[0], true), fmtMass(m[2])); }).join('');
       });
       h += '<p class="hint pickfoot">' + left + ' more to unlock. Each one you pass becomes a unit.</p></div>';
-      sheet('Count it in', h, { list: true, onPick: function (id) { var y = window.scrollY; S.ui.allUnit = id; save(); render(); window.scrollTo(0, y); } });
+      sheet('Count it in', h, { list: true, onPick: function (id) { if (id === '__new') { setTimeout(function () { unitSheet(null, true); }, 220); return; } var y = window.scrollY; S.ui.allUnit = id; save(); render(); window.scrollTo(0, y); } });
     },
+    unitAdd: function () { unitSheet(null); },
+    unitEdit: function (el) { unitSheet(myUnits().filter(function (q) { return q.id === el.dataset.id; })[0]); },
+    unitDel: function (el) {
+      var c = myUnits().filter(function (q) { return q.id === el.dataset.id; })[0]; if (!c) return;
+      sheet('Delete ' + c.name + '?', '<p>It comes out of your units list. Nothing else changes.</p>', { ok: 'Delete', onOk: function () { S.myUnits = myUnits().filter(function (q) { return q !== c; }); if (S.ui.allUnit === 'c:' + c.id) S.ui.allUnit = 't'; save(); render(); toast('Deleted ' + c.name); } });
+    },
+    shareLift: function () { shareLift(); },
     useUnit: function (el) { S.ui.allUnit = el.dataset.v; save(); render(); },
     strUnit: function (el) { S.ui.strUnit = el.dataset.v; save(); render(); var b = document.querySelector('[data-act=strUnit][data-v="' + el.dataset.v + '"]'); if (b) b.focus({ preventScroll: true }); },
     gymStd: function (el) { S.gymStd = el.dataset.v; save(); render(); },
