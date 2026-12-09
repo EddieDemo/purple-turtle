@@ -4,7 +4,7 @@
   'use strict';
 
   var KEY = 'purpleturtle.v1'; // kept from the app's old name so existing weigh-ins carry over
-  var VERSION = '2.39';
+  var VERSION = '2.40';
   var LB = 0.45359237;          // kg per lb
   var KCAL_PER_KG = 7700;       // approx. energy in 1 kg of body-weight change
   var ALPHA = 0.1;
@@ -1997,7 +1997,7 @@
     var amt = function (x) { return u === 'body' ? unitNum(x * 1000 / (bwNow() || 80)) + ' of you' : unitAmt(x, u, st); };
     var go = n[2] - total, at = u === 'body' ? unitNum(sc.bodies + go * 1000 / (bwNow() || 80)) + ' of you' : amt(n[2]); // own bodies: what you've done so far, plus the rest at today's weight
     if (at.length > 14) at = at.replace(/^([\d.,]+( million| billion)?).*$/, '$1'); // long names: just the number on the right
-    return '<section class="card nextup"><div class="mhead"><span class="eyebrow">Next up' + (sc.exf ? ' for ' + esc(sc.exName.toLowerCase()) : '') + ', all time</span><span class="hint num">' + Math.round(pc * 100) + '%</span></div>' +
+    return '<section class="card nextup"><div class="mhead"><span class="eyebrow">Next up for your all-time ' + (sc.exf ? esc(sc.exName.toLowerCase()) + ' ' : '') + 'total</span><span class="hint num">' + Math.round(pc * 100) + '%</span></div>' +
       (known ? '<p class="nu-name">' + esc(n[0]) + '</p>' : '<p class="nu-name"><b class="mys">???</b> ' + esc(msClue(n).charAt(0).toUpperCase() + msClue(n).slice(1)) + '</p>') + progressBar(total, from, n[2]) +
       '<div class="pnext"><span><b class="num">' + esc(amt(go)) + ' to go</b></span><span class="num nw">at ' + esc(at) + '</span></div></section>';
   }
@@ -2473,11 +2473,13 @@
   }
   function teaserLine(st) {
     var vals = { Rep: st.bestRep ? st.bestRep.kg / 1000 : 0, Set: st.bestSet ? st.bestSet.kg / 1000 : 0, Session: st.bestSess ? st.bestSess.kg / 1000 : 0, All: st.total };
-    var best = null; Object.keys(vals).forEach(function (k) { var n = msNext(st, k, vals[k]); if (n && (!best || n.pc > best.pc)) best = n; });
+    var best = null, bk = null; Object.keys(vals).forEach(function (k) { var n = msNext(st, k, vals[k]); if (n && (!best || n.pc > best.pc)) { best = n; bk = k; } });
     if (!best) return '';
-    return '<button type="button" class="card teaser" data-act="gymTab" data-v="trophies"><span class="tz-top"><span class="eyebrow">Closest unlock</span>' + I.fwd + '</span>' +
+    // say which race this is: one rep, one set, one session or everything you've lifted
+    var kind = { Rep: ['in one rep', 'Heaviest rep'], Set: ['in one set', 'Best set'], Session: ['in one session', 'Best session'], All: ['all time', 'Lifted'] }[bk];
+    return '<button type="button" class="card teaser" data-act="gymTab" data-v="trophies"><span class="tz-top"><span class="eyebrow">Closest unlock · ' + kind[0] + '</span>' + I.fwd + '</span>' +
       '<span class="tz-name"><b class="mys">???</b> ' + esc(msClue(best.m)) + '</span><span class="mbar"><i style="width:' + (best.pc * 100).toFixed(1) + '%"></i></span>' +
-      '<span class="hint"><b class="num">' + Math.round(best.pc * 100) + '%</b> · ' + fmtMass(best.left) + ' to go</span></button>';
+      '<span class="hint"><b class="num">' + Math.round(best.pc * 100) + '%</b> · ' + kind[1] + ' ' + fmtMass(vals[bk]) + ' · ' + fmtMass(best.left) + ' to go</span></button>';
   }
   function lastSessCard(st, ws) {
     var w = ws[0]; if (!w) return '';
