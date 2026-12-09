@@ -4,7 +4,7 @@
   'use strict';
 
   var KEY = 'purpleturtle.v1'; // kept from the app's old name so existing weigh-ins carry over
-  var VERSION = '2.28';
+  var VERSION = '2.30';
   var LB = 0.45359237;          // kg per lb
   var KCAL_PER_KG = 7700;       // approx. energy in 1 kg of body-weight change
   var ALPHA = 0.1;
@@ -1738,11 +1738,11 @@
     return '<div class="pbar" role="img" aria-label="' + Math.round(pct) + '% of the way"><i style="width:' + pct.toFixed(1) + '%"></i></div>';
   }
   function heroGym(st) {
-    var t = msTrack(null, st.total), p = t.passed, n = t.next;
+    var t = msTrack(MS_TIERS.All, st.total), p = t.passed, n = t.next; // the All time list, so it matches that tab
     var h = '<div class="ghero"><span class="eyebrow">Lifted, all time</span><span class="ghero-num num">' + f1(st.total) + '<span class="u">tonnes</span></span>';
-    var say = (p ? 'More than ' + msName(p[0]) + '.' : '') + (n ? ' Next up: ' + msName(n[0]) + '.' : ' You’ve lifted more than everything on the list.');
+    var say = (p ? esc('More than ' + msName(p[0]) + '.') : '') + (n ? ' Next up: <b class="mys">???</b>, ' + esc(msClue(n)) + '.' : ' You’ve lifted more than everything on the list.'); // the next one stays a mystery
     var me = bwNow(), times = me ? Math.round(st.total * 1000 / me) : 0;
-    h += '<p class="ghero-say">' + (times >= 2 ? 'About <b>' + times.toLocaleString('en-GB') + ' of you</b>. ' : '') + esc(say.trim()) + '</p>';
+    h += '<p class="ghero-say">' + (times >= 2 ? 'About <b>' + times.toLocaleString('en-GB') + ' of you</b>. ' : '') + say.trim() + '</p>';
     if (n) h += progressBar(st.total, p ? p[2] : 0, n[2]) + '<div class="pnext"><span class="num">' + (p ? fmtMass(p[2]) : '0') + '</span><span><b class="num">' + fmtMass(n[2] - st.total) + ' to go</b> · <span class="num">' + fmtMass(n[2]) + '</span></span></div>';
     return h + '</div>';
   }
@@ -1794,14 +1794,14 @@
     s += '<text x="' + (single ? lx : lx - 8).toFixed(1) + '" y="' + (Y(L.v) - 11).toFixed(1) + '" text-anchor="' + anchor + '" class="lab" style="font-size:' + (FS + 1) + 'px">' + (rel ? x2(L.v) : f1(L.v) + ' kg') + '</text>';
     return s + '</svg>';
   }
-  function strengthCard(st) {
-    var id = strengthEx(st); if (!id) return '';
+  function strengthCard(st, fixed) {
+    var id = fixed && st.series[fixed] ? fixed : fixed ? null : strengthEx(st); if (!id) return '';
     var x = st.EX[id], all = st.series[id];
     var canBw = x.hold === 'barbell' && all.some(function (p) { return p.bw; }), bw = canBw && S.ui.strUnit === 'bw';
     var pts = all;
     if (bw) { var run = 0; pts = all.filter(function (p) { return p.bw; }).map(function (p) { var v = p.v / p.bw, pr = v > run + 1e-9; if (pr) run = v; return { d: p.d, v: v, kg: p.v, s: p.s, w: p.w, bw: p.bw, pr: pr }; }); }
     var best = pts.reduce(function (a, p) { return p.v > a.v ? p : a; }), first = pts[0], ch = best.v - first.v;
-    var h = '<section class="card"><div class="mhead"><button type="button" class="pick" data-act="pickEx" aria-label="Exercise: ' + esc(x.name) + '. Change"><span>' + esc(x.name) + '</span>' + I.down + '</button>' +
+    var h = '<section class="card"><div class="mhead">' + (fixed ? '<h2 class="section-title">Estimated max</h2>' : '<button type="button" class="pick" data-act="pickEx" aria-label="Exercise: ' + esc(x.name) + '. Change"><span>' + esc(x.name) + '</span>' + I.down + '</button>') +
       (canBw ? '<div class="unitsw" role="group" aria-label="Units"><button type="button" class="' + (bw ? '' : 'on') + '" aria-pressed="' + !bw + '" data-act="strUnit" data-v="kg">kg</button><button type="button" class="' + (bw ? 'on' : '') + '" aria-pressed="' + bw + '" data-act="strUnit" data-v="bw">× body</button></div>' : '<span class="hint">' + pts.length + (pts.length === 1 ? ' session' : ' sessions') + '</span>') + '</div>';
     var big0 = bigOf(id, x), nowBw = bwNow(), stBands = bw && big0 && stdOn() && nowBw ? stdAt(big0, nowBw).map(function (t, k) { return [t / nowBw, LEVELS[k]]; }) : null;
     if (bw) h += '<div class="gstat"><div class="gstat-line"><b class="num">' + x2(best.v) + '</b><span class="u">bodyweight, e1RM</span>' + (pts.length > 1 && ch > 0.005 ? '<span class="up num">↑ ' + x2(ch) + ' since ' + fmtShort(first.d) + '</span>' : '') + '</div>' +
@@ -1862,10 +1862,10 @@
     if (m[1] === 'Session') return d + ' · Session ' + lab + ' · ' + fmtMass(sessKg(b.w, st.EX) / 1000);
     return d + (lab ? ' · during ' + lab : '');
   }
-  function viewMilestones(st) {
+  function viewMilestones(st, inline) {
     var ck = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>', lk = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="11" width="12" height="9" rx="2"/><path d="M9 11V8a3 3 0 0 1 6 0v3"/></svg>';
     var mc = msCounts(st);
-    var h = '<header class="head"><button type="button" class="iconbtn" data-act="closeSess" aria-label="Back">' + I.back + '</button><div class="head-titles grow"><span class="eyebrow">' + mc.got + ' of ' + mc.total + ' unlocked</span><h1 class="brand">Milestones</h1></div></header>';
+    var h = inline ? '<h2 class="gsec">Milestones <span class="hint">' + mc.got + ' of ' + mc.total + ' unlocked</span></h2>' : '<header class="head"><button type="button" class="iconbtn" data-act="closeSess" aria-label="Back">' + I.back + '</button><div class="head-titles grow"><span class="eyebrow">' + mc.got + ' of ' + mc.total + ' unlocked</span><h1 class="brand">Milestones</h1></div></header>';
     var groups = [['One rep', 'Rep', st.bestRep ? st.bestRep.kg / 1000 : 0, 'The heaviest thing you’ve lifted once.'], ['One set', 'Set', st.bestSet ? st.bestSet.kg / 1000 : 0, 'The weight × reps of your biggest single set.'], ['One session', 'Session', st.bestSess ? st.bestSess.kg / 1000 : 0, 'Everything you lifted in your biggest session.'], ['All time', 'All', st.total, 'Everything you’ve ever lifted.']];
     var tabs = [['Rep', 'Rep'], ['Set', 'Set'], ['Session', 'Session'], ['All', 'All time']];
     if (mc.bigs.length) tabs.push(['Body', 'Strength']);
@@ -1989,18 +1989,26 @@
     h += '<span class="me" style="left:' + pos(cur) + '"></span></div><div class="labels6" aria-hidden="true">' + ['Starting', 'Beginner', 'Novice', 'Inter.', 'Advanced', 'Elite'].map(function (l, k) { return '<span class="' + (k - 1 === cur.i ? 'on' : '') + '">' + l + '</span>'; }).join('') + '</div>';
     return h;
   }
-  function levelCard(st) {
+  // The overall level: the average of where your lifts sit. Says "on average" and lists the mix when they differ.
+  function levelHead(rows, overall, full) {
+    var same = rows.every(function (r) { return r.cur.i === rows[0].cur.i; }), names = rows.map(function (r) { return BIG[r.b].toLowerCase(); });
+    var sub = levelMean(overall) + '.' + (full && overall >= 0 ? ' Typically someone who ' + LEVEL_MEANS[overall].time + '.' : '');
+    if (!same) sub = rows.map(function (r) { return BIG[r.b] + ' <b>' + levelName(r.cur.i) + '</b>'; }).join(' · ') + '. ' + sub;
+    if (rows.length > 1 && rows.length < 3) sub += ' Based on ' + names.join(' and ') + '.';
+    return '<span class="eyebrow">Strength level</span><b>' + levelName(overall) + (same || rows.length < 2 ? '' : '<span class="onavg"> on average</span>') + '</b><span class="hint">' + sub + '</span>';
+  }
+  function levelCard(st, only) {
     if (S.gymStd == null) return '<section class="card"><h2 class="section-title">Strength levels</h2><p class="hint">See how your squat, bench and deadlift compare with other lifters your weight, from Beginner (stronger than 5% of lifters) to Elite (stronger than 95%). Men’s and women’s tables differ: which should Terrapin use?</p>' +
       '<div class="choice row3b"><button type="button" class="btn secondary" data-act="gymStd" data-v="m">Men’s</button><button type="button" class="btn secondary" data-act="gymStd" data-v="f">Women’s</button><button type="button" class="btn secondary" data-act="gymStd" data-v="off">Not now</button></div></section>';
     if (!stdOn()) return '';
-    var now = bwNow(), bigs = msCounts(st).bigs.filter(function (b) { return st.lvl[b] && st.lvl[b].best; });
+    var now = bwNow(), bigs = msCounts(st).bigs.filter(function (b) { return st.lvl[b] && st.lvl[b].best && (!only || b === only); });
     if (now == null || !bigs.length) return '';
     var rows = bigs.map(function (b) {
       var L = st.lvl[b], cur = levelOf(L.best.e1, stdAt(b, now)), was = L.first ? levelOf(L.first.e1, stdAt(b, L.first.bw)) : null;
       return { b: b, L: L, cur: cur, was: was };
     });
     var avg = rows.reduce(function (a, r) { return a + r.cur.i + r.cur.frac; }, 0) / rows.length, overall = Math.floor(avg + 1e-9);
-    var h = '<section class="card lvl"><div class="lvhead"><span class="lvbadge">' + I.medal + '</span><span class="t"><span class="eyebrow">Strength level</span><b>' + levelName(overall) + '</b><span class="hint">' + levelMean(overall) + '. ' + (overall >= 0 ? 'Typically someone who ' + LEVEL_MEANS[overall].time + '.' : '') + '</span></span></div>';
+    var h = '<section class="card lvl"><div class="lvhead"><span class="lvbadge">' + I.medal + '</span><span class="t">' + (only ? '<span class="eyebrow">Strength level</span><b>' + levelName(overall) + '</b><span class="hint">' + levelMean(overall) + '. ' + (overall >= 0 ? 'Typically someone who ' + LEVEL_MEANS[overall].time + '.' : '') + '</span>' : levelHead(rows, overall, true)) + '</span></div>';
     rows.forEach(function (r) {
       var id = bigId(st, r.b), reps = liftReps(id), nxt = r.cur.next, tgt = nxt ? targetSet(nxt, reps) : null;
       h += '<div class="lift"><div class="top"><b>' + BIG[r.b] + '</b><span><em>' + levelName(r.cur.i) + '</em> · e1RM ' + f1(r.L.best.e1) + ' kg</span></div>' + levelTrack(r.cur, r.was) +
@@ -2033,7 +2041,7 @@
     h += '<div class="counts"><div><span>Sessions</span><b class="num">' + r.n + '</b></div><div><span>Sets</span><b class="num">' + r.sets + '</b></div><div><span>Reps</span><b class="num">' + r.reps.toLocaleString('en-GB') + '</b></div><div><span>PRs</span><b class="num">' + r.prs + '</b></div></div>';
     return h + msLink(st) + '</section>';
   }
-  function msLink(st) { var mc = msCounts(st); return '<button type="button" class="msbtn" data-act="openMs"><span>Milestones</span><span class="hint num">' + mc.got + ' of ' + mc.total + ' unlocked</span>' + I.fwd + '</button>'; }
+  function msLink(st) { if (S.ui.gymTab === 'trophies') return ''; var mc = msCounts(st); return '<button type="button" class="msbtn" data-act="openMs"><span>Milestones</span><span class="hint num">' + mc.got + ' of ' + mc.total + ' unlocked</span>' + I.fwd + '</button>'; }
   function msCounts(st) {
     var bigs = Object.keys(BIG).filter(function (b) { return Object.keys(st.EX).some(function (id) { return bigOf(id, st.EX[id]) === b; }); });
     var got = Object.keys(st.unlock).length;
@@ -2058,8 +2066,8 @@
     return h;
   }
   function bwNow() { var sr = bwSeries(); return sr.length ? sr[sr.length - 1].t : null; }
-  function bodyMilestones(st, bigs) {
-    var now = bwNow(), lvH = stdOn() && now != null ? levelMilestones(st, bigs, now) : '', ck = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>', lk = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="11" width="12" height="9" rx="2"/><path d="M9 11V8a3 3 0 0 1 6 0v3"/></svg>';
+  function bodyMilestones(st, bigs, noLevels) {
+    var now = bwNow(), lvH = !noLevels && stdOn() && now != null ? levelMilestones(st, bigs, now) : '', ck = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>', lk = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="11" width="12" height="9" rx="2"/><path d="M9 11V8a3 3 0 0 1 6 0v3"/></svg>';
     var h = lvH + '<h2 class="gsec">Bodyweight lifts</h2><p class="hint page-note">The weight on the bar for at least one rep, against your trend weight that day. Targets rise as you gain weight.</p>';
     if (now == null) return h + '<section class="card"><p>Weigh in on the Weight page to unlock these.</p></section>';
     bigs.forEach(function (b) {
@@ -2098,14 +2106,15 @@
   }
 
   // ----- Gym screens -----
-  var gymOpen = null, gymScroll = 0;
+  var gymOpen = null, gymStack = []; // what's open on the Gym page, and the way back (exercise → session → back to the exercise)
+  function gymPush(open) { gymStack.push({ open: gymOpen, y: window.scrollY, from: open }); gymOpen = open; render(); window.scrollTo(0, 0); }
   function gymFileBtn(label, cls) { return '<label class="' + cls + ' filebtn">' + label + '<input type="file" accept="application/json,.json" data-change="gymImport" class="hidden"></label>'; }
   function viewGym() {
     var T = S.training;
     if (T && T.active) return viewLive(T.active);
     if (T && T.justDone) { var jd = T.workouts.filter(function (x) { return x.id === T.justDone; })[0]; if (jd) return viewDone(jd, gymStats()); T.justDone = null; }
     if (gymOpen === 'milestones' && T && T.workouts.length) return viewMilestones(gymStats());
-    if (gymOpen && T) { var w = T.workouts.filter(function (x) { return x.id === gymOpen; })[0]; if (w) return viewSession(w, gymStats()); gymOpen = null; }
+    if (gymOpen && T && gymOpen.indexOf('ex:') !== 0) { var w = T.workouts.filter(function (x) { return x.id === gymOpen; })[0]; if (w) return viewSession(w, gymStats()); gymOpen = null; }
     if (!T || (!T.started && !T.workouts.length)) {
       return homeHeader() + '<section class="soon"><span class="soon-icon">' + I.dumbbell + '</span><h2 class="t-title">Your gym log</h2>' +
         '<p class="hint lead">Bring in the workouts you’ve already done, or start from today. You can import more later in Settings.</p>' +
@@ -2119,8 +2128,115 @@
         '<div class="choice">' + gymFileBtn('Import workouts', 'btn secondary') + '</div></section>';
     }
     var st = gymStats();
-    var h = homeHeader() + startCard() + heroGym(st) + levelCard(st) + bestsCard(st) + strengthCard(st) + weekCard(st) + recCard(st) +
-      '<h2 class="gsec">History <span class="hint">' + ws.length + (ws.length === 1 ? ' session' : ' sessions') + ' since ' + fmtShort(ws[ws.length - 1].date) + '</span></h2>';
+    if (gymOpen && gymOpen.indexOf('ex:') === 0 && st.EX[gymOpen.slice(3)]) return viewExercise(gymOpen.slice(3), st, ws);
+    var tab = ['train', 'lifts', 'trophies', 'history'].indexOf(S.ui.gymTab) >= 0 ? S.ui.gymTab : 'train';
+    var h = homeHeader() + gymTabs(tab);
+    if (tab === 'train') return h + startCard() + (S.gymStd == null ? levelCard(st) : '') + lastSessCard(st, ws) + weekCard(st) + teaserLine(st); // the one-off men's / women's question shows here until answered
+    if (tab === 'lifts') return h + levelMini(st) + liftsList(st, ws);
+    if (tab === 'trophies') return h + heroGym(st) + bestsCard(st) + viewMilestones(st, true);
+    return h + historyList(st, ws, EX);
+  }
+  // The next milestone in a list and how far you are from the last one you passed (for the mystery bars)
+  function msNext(st, key, val) {
+    var ms = MILESTONES.filter(function (m) { return MS_TIERS[key].indexOf(m[1]) >= 0; }).sort(function (a, b) { return a[2] - b[2]; });
+    var m = ms.filter(function (q) { return !st.unlock[q[0]]; })[0]; if (!m) return null;
+    var prev = null; ms.forEach(function (q) { if (q[2] < m[2] && q[2] <= val) prev = q; });
+    var from = prev ? prev[2] : 0;
+    return { m: m, left: m[2] - val, pc: Math.max(0, Math.min(1, (val - from) / (m[2] - from))) };
+  }
+  function teaserLine(st) {
+    var vals = { Rep: st.bestRep ? st.bestRep.kg / 1000 : 0, Set: st.bestSet ? st.bestSet.kg / 1000 : 0, Session: st.bestSess ? st.bestSess.kg / 1000 : 0, All: st.total };
+    var best = null; Object.keys(vals).forEach(function (k) { var n = msNext(st, k, vals[k]); if (n && (!best || n.pc > best.pc)) best = n; });
+    if (!best) return '';
+    return '<button type="button" class="card teaser" data-act="gymTab" data-v="trophies"><span class="tz-top"><span class="eyebrow">Closest unlock</span>' + I.fwd + '</span>' +
+      '<span class="tz-name"><b class="mys">???</b> ' + esc(msClue(best.m)) + '</span><span class="mbar"><i style="width:' + (best.pc * 100).toFixed(1) + '%"></i></span>' +
+      '<span class="hint"><b class="num">' + Math.round(best.pc * 100) + '%</b> · ' + fmtMass(best.left) + ' to go</span></button>';
+  }
+  function lastSessCard(st, ws) {
+    var w = ws[0]; if (!w) return '';
+    var n = st.prCount[w.id] || 0;
+    return '<section class="card"><div class="mhead"><h2 class="section-title">Last session</h2><button type="button" class="linkbtn" data-act="previewSess" data-id="' + esc(w.id) + '">Copy as text</button></div>' +
+      '<button type="button" class="sess" data-act="openSess" data-id="' + esc(w.id) + '"><span class="badge">' + esc(w.label || w.workout || '•') + '</span><span class="mid"><b>' + fmtDay(w.date, true) + (n ? '<span class="prtag">' + n + ' PR' + (n > 1 ? 's' : '') + '</span>' : '') + '</b><span>' + esc(wTitle(w)) + ' · ' + sessSets(w) + ' sets</span></span><span class="rt num">' + fmtT(sessKg(w, exMap())) + I.fwd + '</span></button></section>';
+  }
+  // what you did on an exercise in one session, short: "80 kg × 8, 8, 8" or "Green band × 13, 8, 6, 5"
+  function setsBrief(x, e) {
+    var ss = e.sets, sameW = ss.every(function (q) { return q.w === ss[0].w && (q.band || '') === (ss[0].band || ''); });
+    if (sameW) return (x.hold === 'body' ? (ss[0].w > 0 ? '+' + numFmt(ss[0].w) + ' kg' : ss[0].band ? esc(ss[0].band) + ' band' : 'Bodyweight') : numFmt(ss[0].w) + ' kg') + ' × ' + ss.map(function (q) { return q.r; }).join(', ');
+    return ss.map(function (q) { return setText(x, q); }).join(', ');
+  }
+  function sparkline(pts) {
+    if (!pts || pts.length < 2) return '<svg class="spark" viewBox="0 0 64 26" aria-hidden="true"></svg>';
+    var vs = pts.map(function (p) { return p.v; }), lo = Math.min.apply(null, vs), hi = Math.max.apply(null, vs), r = hi - lo || 1;
+    var d = vs.map(function (v, i) { return (i ? 'L' : 'M') + (2 + i / (vs.length - 1) * 60).toFixed(1) + ' ' + (23 - (v - lo) / r * 20).toFixed(1); }).join('');
+    var lx = 62, ly = 23 - (vs[vs.length - 1] - lo) / r * 20;
+    return '<svg class="spark" viewBox="0 0 64 26" aria-hidden="true"><path d="' + d + '"/><circle cx="' + lx + '" cy="' + ly.toFixed(1) + '" r="2.5"/></svg>';
+  }
+  // Strength levels at a glance; the full ladder for each lift is on its own page
+  function levelMini(st) {
+    if (S.gymStd == null || !stdOn()) return levelCard(st); // still asks men's / women's / not now
+    var now = bwNow(); if (now == null) return '';
+    var bigs = msCounts(st).bigs.filter(function (b) { return st.lvl[b] && st.lvl[b].best; }); if (!bigs.length) return '';
+    var rows = bigs.map(function (b) { return { b: b, cur: levelOf(st.lvl[b].best.e1, stdAt(b, now)) }; });
+    var avg = rows.reduce(function (a, r) { return a + r.cur.i + r.cur.frac; }, 0) / rows.length, overall = Math.floor(avg + 1e-9);
+    var h = '<section class="card lvmini"><div class="lvhead"><span class="lvbadge">' + I.medal + '</span><span class="t">' + levelHead(rows, overall, false) + '</span></div>';
+    rows.forEach(function (r) {
+      var nx = r.cur.i < 4 ? LEVELS[r.cur.i + 1] : null;
+      h += '<button type="button" class="lvrow" data-act="openEx" data-id="' + esc(bigId(st, r.b)) + '"><span class="n">' + BIG[r.b] + '</span><span class="mbar"><i style="width:' + (r.cur.frac * 100).toFixed(1) + '%"></i></span><span class="hint num">' + (nx ? Math.round(r.cur.frac * 100) + '% to ' + nx : levelName(r.cur.i)) + '</span>' + I.fwd + '</button>';
+    });
+    return h + '</section>';
+  }
+  function liftsList(st, ws) {
+    var T = training(), pws = T.plan ? T.plan.workouts : [], seen = {}, h = '', now = bwNow();
+    function row(id) {
+      var x = st.EX[id], r = st.rec[id]; if (!x || !r) return '';
+      seen[id] = 1;
+      var last = null; for (var i = 0; i < ws.length && !last; i++) last = ws[i].entries.filter(function (e) { return e.ex === id && e.sets.length; })[0] && { w: ws[i], e: ws[i].entries.filter(function (e) { return e.ex === id && e.sets.length; })[0] };
+      var b = bigOf(id, x), lv = b && stdOn() && now && st.lvl[b] && st.lvl[b].best ? levelOf(st.lvl[b].best.e1, stdAt(b, now)) : null;
+      var top = r.v != null ? '<b class="num">' + f1(r.v) + '</b> kg' + (x.hold === 'pair' ? ' each' : '') : x.hold === 'body' ? '<b class="num">' + r.s.r + '</b> reps' : '<b class="num">' + numFmt(r.s.w) + ' kg × ' + r.s.r + '</b>';
+      return '<button type="button" class="liftrow" data-act="openEx" data-id="' + esc(id) + '"><span class="lr-l"><b>' + esc(x.name) + '</b><span class="lr-best">' + top + (r.v != null ? ' <span class="hint">e1RM</span>' : ' <span class="hint">best set</span>') + (lv ? '<span class="lvchip">' + levelName(lv.i) + '</span>' : '') + '</span>' +
+        (last ? '<span class="hint num">Last: ' + setsBrief(x, last.e) + ' · ' + esc(last.w.label || fmtShort(last.w.date)) + '</span>' : '') + '</span>' +
+        '<span class="lr-r">' + sparkline(st.series[id]) + I.fwd + '</span></button>';
+    }
+    pws.forEach(function (pw) {
+      var rows = (pw.slots || []).map(function (sl) { return seen[sl.ex] ? '' : row(sl.ex); }).join('');
+      if (rows) h += '<section class="card lifts"><div class="mhead"><h2 class="section-title">Session ' + esc(pw.id) + (pw.title ? ' · ' + esc(pw.title) : '') + '</h2></div>' + rows + '</section>';
+    });
+    var oth = Object.keys(st.rec).filter(function (id) { return !seen[id]; });
+    if (oth.length) h += '<section class="card lifts"><div class="mhead"><h2 class="section-title">Other exercises</h2><span class="hint">' + oth.length + ' not in your plan</span></div>' + (S.ui.recAll ? oth.map(row).join('') : '') +
+      '<button type="button" class="linkbtn" data-act="recAll">' + (S.ui.recAll ? 'Hide them' : 'Show them') + '</button></section>';
+    return h;
+  }
+  function viewExercise(id, st, ws) {
+    var x = st.EX[id], b = bigOf(id, x), pws = training().plan ? training().plan.workouts : [];
+    var inS = pws.filter(function (pw) { return (pw.slots || []).some(function (sl) { return sl.ex === id; }); }).map(function (pw) { return pw.id; });
+    var h = '<header class="head"><button type="button" class="iconbtn" data-act="closeSess" aria-label="Back">' + I.back + '</button><div class="head-titles grow"><span class="eyebrow">' + (inS.length ? 'In session' + (inS.length > 1 ? 's ' : ' ') + inS.join(' and ') : 'Exercise') + '</span><h1 class="brand">' + esc(x.name) + '</h1></div></header>';
+    if (st.series[id]) h += strengthCard(st, id);
+    else if (st.rec[id]) { var r = st.rec[id]; h += '<section class="card"><div class="gstat"><div class="gstat-line"><b class="num">' + r.s.r + '</b><span class="u">reps, best set</span></div><p class="hint">' + setText(x, r.s) + ' on ' + fmtDay(r.w.date, true) + (r.w.label ? ' (' + esc(r.w.label) + ')' : '') + '</p></div></section>'; }
+    if (b && stdOn()) h += levelCard(st, b);
+    if (b) h += bodyMilestones(st, [b], true);
+    var rows = '';
+    ws.forEach(function (w) {
+      w.entries.forEach(function (e, ei) {
+        if (e.ex !== id || !e.sets.length) return;
+        var prs = st.pr[w.id] || {}, n = e.sets.filter(function (q, i) { return prs[ei + '-' + i]; }).length;
+        rows += '<button type="button" class="sess" data-act="openSess" data-id="' + esc(w.id) + '"><span class="badge">' + esc(w.label || w.workout || '•') + '</span><span class="mid"><b>' + fmtDay(w.date, true) + (n ? '<span class="prtag">PR</span>' : '') + '</b><span class="num">' + setsBrief(x, e) + '</span></span><span class="rt">' + I.fwd + '</span></button>';
+      });
+    });
+    h += '<h2 class="gsec">Every session <span class="hint">newest first</span></h2><section class="card">' + rows + '</section>';
+    return h;
+  }
+  function gymTabs(tab) {
+    return '<nav class="gtabs" role="tablist" aria-label="Gym">' + [['train', 'Train'], ['lifts', 'Lifts'], ['trophies', 'Trophies'], ['history', 'History']].map(function (t) {
+      return '<button type="button" role="tab" aria-selected="' + (t[0] === tab) + '" class="' + (t[0] === tab ? 'on' : '') + '" data-act="gymTab" data-v="' + t[0] + '">' + t[1] + '</button>';
+    }).join('') + '</nav>';
+  }
+  function historyList(st, ws, EX) {
+    var pws = training().plan ? training().plan.workouts : [], f = S.ui.histF && pws.some(function (x) { return x.id === S.ui.histF; }) ? S.ui.histF : 'all';
+    var shown = f === 'all' ? ws : ws.filter(function (w) { return w.workout === f; });
+    var h = '<div class="hchips" role="group" aria-label="Show sessions">' + [['all', 'All']].concat(pws.map(function (x) { return [x.id, x.id + ' · ' + (x.title || '')]; })).map(function (c) {
+      return '<button type="button" class="' + (c[0] === f ? 'on' : '') + '" aria-pressed="' + (c[0] === f) + '" data-act="histF" data-v="' + esc(c[0]) + '">' + esc(c[1]) + '</button>'; }).join('') + '</div>';
+    h += '<p class="hint page-note">' + shown.length + (shown.length === 1 ? ' session' : ' sessions') + (shown.length ? ' since ' + fmtShort(shown[shown.length - 1].date) : '') + '</p>';
+    ws = shown;
     var by = {}, months = [];
     ws.forEach(function (w) { var m = w.date.slice(0, 7); if (!by[m]) { by[m] = []; months.push(m); } by[m].push(w); });
     var MONTHS_L = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -2136,8 +2252,6 @@
     });
     return h;
   }
-  // ----- a session as plain text: for pasting into Claude, Notes or WhatsApp -----
-  // Short lines, units stated once, last time under each exercise. No tables or markdown, which most apps don't render.
   function sessionText(w, st) {
     var EX = exMap(), L = [], prs = (st && st.pr[w.id]) || {}, nPr = Object.keys(prs).length, pw = planW(w.workout);
     var p = w.date.split('-'), dd = new Date(Date.UTC(+p[0], +p[1] - 1, +p[2]));
@@ -2220,7 +2334,7 @@
       if (e.nameAtTime && e.nameAtTime !== x.name) how.push('Logged as “' + esc(e.nameAtTime) + '”');
       if (x.hold === 'pair') how.push('Weight per dumbbell'); else if (x.hold === 'barbell' && e.bar) how.push('Includes ' + numFmt(e.bar) + ' kg bar');
       if (x.perSide) how.push('reps per side');
-      h += '<section class="card ex-card"><div class="exhead"><div class="exh"><h2 class="ex-name">' + esc(x.name) + '</h2>' + (t ? '<span class="hint num">' + fmtKgInt(t) + '</span>' : '') + '</div>' +
+      h += '<section class="card ex-card"><div class="exhead"><div class="exh"><h2 class="ex-name">' + (EX[e.ex] ? '<button type="button" class="exlink" data-act="openEx" data-id="' + esc(e.ex) + '">' + esc(x.name) + '</button>' : esc(x.name)) + '</h2>' + (t ? '<span class="hint num">' + fmtKgInt(t) + '</span>' : '') + '</div>' +
         (e.plan ? '<p class="hint">' + esc(e.plan) + '</p>' : '') + (how.length ? '<p class="hint">' + how.join(' · ').replace(/^r/, 'R') + '</p>' : '') + '</div><div class="sets">';
       e.sets.forEach(function (s, i) {
         var wt = x.hold === 'body' ? (s.w > 0 ? '+' + numFmt(s.w) + ' kg' : s.band ? esc(s.band) + ' band' : 'Bodyweight') : numFmt(s.w) + ' kg';
@@ -2674,7 +2788,10 @@
     gymStd: function (el) { S.gymStd = el.dataset.v; save(); render(); },
     gymBody: function (el) { S.gymBody = el.dataset.v === '1'; save(); render(); },
     msTab: function (el) { S.ui.msTab = el.dataset.v; save(); render(); var b = document.querySelector('[data-act=msTab][data-v="' + el.dataset.v + '"]'); if (b) b.focus({ preventScroll: true }); },
-    openMs: function () { gymScroll = window.scrollY; gymOpen = 'milestones'; render(); window.scrollTo(0, 0); },
+    openMs: function () { gymOpen = null; gymStack = []; S.ui.gymTab = 'trophies'; save(); render(); var m = document.querySelector('.mtabs'); if (m) window.scrollTo(0, m.getBoundingClientRect().top + window.scrollY - 90); },
+    gymTab: function (el) { gymOpen = null; gymStack = []; S.ui.gymTab = el.dataset.v; save(); render(); window.scrollTo(0, 0); },
+    histF: function (el) { S.ui.histF = el.dataset.v; save(); render(); },
+    openEx: function (el) { gymPush('ex:' + el.dataset.id); },
     recAll: function () { S.ui.recAll = !S.ui.recAll; save(); render(); },
     pickEx: function () {
       var st = gymStats(), o = exOrder(st), cur = strengthEx(st);
@@ -2685,9 +2802,9 @@
       }).join('') + '</div>', { list: true, onPick: function (id) { S.ui.gymEx = id; save(); render(); var b = document.querySelector('[data-act=pickEx]'); if (b) b.focus({ preventScroll: true }); } });
     },
     gymFresh: function () { training().started = true; save(); render(); },
-    openSess: function (el) { gymScroll = window.scrollY; gymOpen = el.dataset.id; render(); window.scrollTo(0, 0); },
-    closeSess: function () { var id = gymOpen; gymOpen = null; render(); window.scrollTo(0, gymScroll); var b = document.querySelector(id === 'milestones' ? '[data-act=openMs]' : '.sess[data-id="' + id + '"]'); if (b) b.focus({ preventScroll: true }); },
-    section: function (el) { gymOpen = null; S.ui.section = el.dataset.v; save(); render(); window.scrollTo(0, 0); var b = document.querySelector('.head-btns [data-act=section]'); if (b) b.focus({ preventScroll: true }); },
+    openSess: function (el) { gymPush(el.dataset.id); },
+    closeSess: function () { var id = gymOpen, back = gymStack.pop() || { open: null, y: 0 }; gymOpen = back.open; render(); window.scrollTo(0, back.y); var b = document.querySelector(id && id.indexOf('ex:') === 0 ? '[data-act=openEx][data-id="' + id.slice(3) + '"]' : '[data-act=openSess][data-id="' + id + '"]'); if (b) b.focus({ preventScroll: true }); },
+    section: function (el) { gymOpen = null; gymStack = []; S.ui.section = el.dataset.v; save(); render(); window.scrollTo(0, 0); var b = document.querySelector('.head-btns [data-act=section]'); if (b) b.focus({ preventScroll: true }); },
     gym: function (el) { S.gym = el.dataset.v === '1'; if (!S.gym) S.ui.section = 'weight'; save(); render(); },
     tol: function (el) { S.profile.tol = +el.dataset.v; save(); render(); },
     start: function () {

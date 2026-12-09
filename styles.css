@@ -840,3 +840,38 @@ svg { display: block; }
 .stair-meta b.mys { letter-spacing: 0.08em; }
 .mbar { display: block; height: 6px; border-radius: 3px; background: var(--raised); overflow: hidden; margin: 6px 0 2px; }
 .mbar i { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
+.ghero-say b.mys { color: var(--accent); letter-spacing: 0.08em; font-family: var(--font-display); }
+
+/* ===== Gym: tabs (Train · Lifts · Trophies · History) ===== */
+.gtabs { position: sticky; top: 0; z-index: 20; display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; padding: var(--inset); margin: 0 calc(-1 * var(--s1)); border-radius: var(--r-m); background: color-mix(in oklab, var(--raised) 88%, transparent); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); box-shadow: 0 0 0 6px var(--bg); }
+.gtabs button { border: none; background: transparent; color: var(--soft); border-radius: calc(var(--r-m) - var(--inset)); min-height: 40px; font: inherit; font-size: var(--fs-small); font-weight: 500; }
+.gtabs button.on { background: var(--seg-on); box-shadow: var(--seg-on-shadow); color: var(--text); font-weight: 600; }
+.teaser { display: flex; flex-direction: column; gap: 4px; width: 100%; text-align: left; border: none; color: var(--text); font: inherit; cursor: pointer; background: color-mix(in oklab, var(--accent) 9%, var(--surface)); }
+.teaser .tz-top { display: flex; justify-content: space-between; align-items: center; color: var(--muted); }
+.teaser .tz-top svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.teaser .tz-name { font-weight: 600; }
+.teaser b.mys, .lr-l b.mys { color: var(--accent); letter-spacing: 0.08em; font-family: var(--font-display); }
+.teaser .hint b { color: var(--text); }
+.lifts .liftrow:first-of-type { border-top: none; }
+.liftrow { display: flex; align-items: center; gap: var(--s3); width: 100%; padding: var(--s3) 0; border: none; border-top: 1px solid var(--line); background: transparent; color: var(--text); text-align: left; font: inherit; cursor: pointer; }
+.lr-l { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.lr-l > b { font-weight: 600; }
+.lr-best { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; color: var(--soft); font-size: var(--fs-small); }
+.lr-best b { color: var(--text); font-size: 1rem; }
+.lvchip { font-size: 0.75rem; font-weight: 600; color: var(--tint-text); background: var(--tint); padding: 1px 8px; border-radius: 9px; }
+.lr-r { display: flex; align-items: center; gap: 4px; color: var(--muted); }
+.lr-r > svg:last-child { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.spark { width: 64px; height: 26px; }
+.spark path { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.spark circle { fill: var(--accent); }
+.hchips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.hchips button { flex-shrink: 0; height: 36px; padding: 0 var(--s3); border-radius: 18px; border: none; background: var(--raised); color: var(--muted); font: inherit; font-size: var(--fs-small); font-weight: 600; }
+.hchips button.on { background: var(--tint); color: var(--tint-text); }
+.exlink { border: none; background: none; padding: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 4px; text-decoration-thickness: 2px; }
+.lvmini .lvrow { display: grid; grid-template-columns: 6.5rem 1fr auto 18px; align-items: center; gap: var(--s2); width: 100%; padding: 10px 0; border: none; border-top: 1px solid var(--line); background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.lvmini .lvrow .n { font-weight: 600; }
+.lvmini .lvrow .mbar { margin: 0; }
+.lvmini .lvrow svg { width: 18px; height: 18px; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.lvhead .onavg { font-family: var(--font-text); font-size: var(--fs-small); font-weight: 500; color: var(--muted); letter-spacing: 0; }
+.lvhead .hint b { color: var(--text); font-weight: 600; }
+.lvhead .t .hint b { font-family: var(--font-text); font-size: inherit; line-height: inherit; letter-spacing: 0; }
