@@ -962,3 +962,57 @@ p, li, .hint, .ghero-say, .mtx span, .explain, .newunit span, .alldone, .sheet-b
 .bk-nudge { background: var(--surface); border-radius: var(--r-l); padding: var(--s3) var(--s2) var(--s3) var(--s4); display: flex; align-items: center; gap: var(--s3); }
 .bk-nudge .t { flex: 1; font-size: var(--fs-small); line-height: var(--lh-small); }
 .bk-nudge .soft { color: var(--muted); }
+
+/* Plans (2.39) */
+.planline { display: flex; align-items: center; gap: var(--s2); width: 100%; min-height: var(--h-s); padding: 0 var(--s2) 0 var(--s4); border: none; border-radius: var(--r-l); background: var(--surface); color: var(--text); text-align: left; font: inherit; }
+.planline b { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.planline .go { display: flex; align-items: center; gap: 2px; color: var(--accent); font-weight: 600; font-size: var(--fs-small); }
+.planline svg, .addbtn svg, .addex svg, .exalt svg, .freestart .btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.startc-alt { display: flex; justify-content: center; flex-wrap: wrap; gap: 0 var(--s2); }
+.plancard.on { box-shadow: inset 0 0 0 2px var(--tint); }
+.pc-top { display: flex; align-items: flex-start; gap: var(--s3); }
+.pc-top .grow { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.pill { flex: none; padding: 4px 10px; border-radius: 999px; background: var(--tint); color: var(--tint-text); font-size: var(--fs-small); font-weight: 600; }
+.pc-sess { display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-small); line-height: var(--lh-small); color: var(--soft); }
+.pc-sess b { display: inline-block; width: 1.4em; color: var(--text); }
+.pc-btns { display: flex; gap: var(--s2); }
+.pc-btns > * { flex: 1; height: var(--h-s); }
+.addbtn { display: flex; align-items: center; justify-content: center; gap: var(--s1); }
+.tintbtn.wide { width: 100%; height: var(--h-m); font-size: var(--fs-body); }
+.sesscard { gap: var(--s3); }
+.sc-top { display: flex; align-items: center; gap: var(--s3); }
+.sc-top .badge { width: var(--h-s); height: var(--h-s); flex-shrink: 0; border-radius: var(--r-m); background: var(--tint); color: var(--tint-text); display: flex; align-items: center; justify-content: center; font-weight: 700; }
+.sc-title { flex: 1; min-width: 0; height: var(--h-s); font-family: var(--font-text); font-size: 1.0625rem; font-weight: 600; padding: 0 var(--s3); }
+.exrows { display: flex; flex-direction: column; }
+.exrow { display: flex; align-items: center; gap: var(--s1); border-top: 1px solid var(--line); }
+.er-main { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: var(--s3) 0; border: none; background: transparent; color: var(--text); text-align: left; font: inherit; }
+.er-n { font-weight: 600; }
+.er-mv { display: flex; gap: 2px; }
+.mv { width: 36px; height: 36px; border: none; border-radius: var(--r-m); background: var(--raised); color: var(--soft); display: flex; align-items: center; justify-content: center; }
+.mv svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.mv:disabled { opacity: 0.3; }
+.addex { align-self: flex-start; display: flex; align-items: center; gap: var(--s1); padding: 0; height: 36px; }
+.sc-foot { display: flex; justify-content: space-between; border-top: 1px solid var(--line); padding-top: var(--s1); }
+.sc-foot .textbtn { padding: 0; font-size: var(--fs-small); }
+.textbtn.center { align-self: center; display: block; margin: 0 auto; }
+.planscr .page-note { margin: 0; }
+/* the exercise sheet */
+.xgrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: var(--s3); }
+.sheet { max-height: calc(100dvh - 16px); overflow-y: auto; overscroll-behavior: contain; } /* long sheets scroll rather than run off the top */
+.xsheet .stepper .box { height: var(--h-m); } .xsheet .stepper button { height: var(--h-m); width: 40px; font-size: 1.375rem; } .xsheet .stepper .val { font-family: var(--font-text); font-size: 1.0625rem; font-weight: 600; }
+.reps .text, .unitin .text { min-width: 0; padding: 0 var(--s2); text-align: center; font-family: var(--font-text); font-size: 1.0625rem; font-weight: 600; }
+.reps { display: flex; align-items: center; gap: var(--s2); }
+.reps span, .unitin span { color: var(--muted); font-size: var(--fs-small); }
+.unitin { display: flex; align-items: center; gap: var(--s2); }
+.xhint { margin-top: calc(-1 * var(--s2)); }
+.sheet .lrow { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
+.sheet .lrow .seg.big { flex: none; width: 50%; }
+.exalt { display: flex; justify-content: center; flex-wrap: wrap; gap: 0 var(--s2); }
+.exalt .linkbtn { display: flex; align-items: center; gap: 4px; }
+.freestart .btn { display: flex; align-items: center; justify-content: center; gap: var(--s1); }
+.linkbtn.inline { display: inline; height: auto; padding: 0; }
+
+.pc-top .grow { gap: 6px; }
+.xsheet input[type=number]::-webkit-inner-spin-button, .xsheet input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.xsheet input[type=number] { -moz-appearance: textfield; }
+.startc-alt { gap: 0; margin-top: calc(-1 * var(--s2)); }

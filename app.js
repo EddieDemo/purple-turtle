@@ -4,7 +4,7 @@
   'use strict';
 
   var KEY = 'purpleturtle.v1'; // kept from the app's old name so existing weigh-ins carry over
-  var VERSION = '2.38';
+  var VERSION = '2.39';
   var LB = 0.45359237;          // kg per lb
   var KCAL_PER_KG = 7700;       // approx. energy in 1 kg of body-weight change
   var ALPHA = 0.1;
@@ -26,6 +26,7 @@
         s.ui = Object.assign(d.ui, s.ui || {});
         // 2.36: the old Your bests period now scopes the whole Trophies tab, so start everyone on All time once
         if (!s.ui.scope236) { s.ui.bestWin = 'all'; s.ui.scope236 = 1; }
+        if (s.training && planIds(s.training)) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} }
         s.theme = s.theme || 'auto';
         s.tone = s.tone || 'calm';
         return s;
@@ -212,6 +213,8 @@
     scale: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="M8.5 8.5a5 5 0 0 1 7 0"/><path d="M12 9.5l1.2-1.6"/></svg>',
     dumbbell: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 7v10M17.5 7v10M3.5 9.5v5M20.5 9.5v5M6.5 12h11"/></svg>',
     x: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+    up: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>',
+    plus: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
     info: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5"/><circle cx="12" cy="7.6" r="0.6"/></svg>'
   };
   // Weight input in the person's units (two boxes for stones & pounds)
@@ -1454,7 +1457,8 @@
   function numFmt(v) { return String(Math.round(v * 100) / 100); }
   function hm(iso) { var t = new Date(iso); return pad(t.getHours()) + ':' + pad(t.getMinutes()); }
   function wTitle(w) {
-    var p = S.training && S.training.plan, t = p && p.workouts.filter(function (x) { return x.id === w.workout; })[0];
+    if (!w.workout) return 'Free session';
+    var p = (w.plan && S.training && [S.training.plan].concat(S.training.shelf || []).filter(function (q) { return q && q.id === w.plan; })[0]) || (S.training && S.training.plan), t = p && p.workouts.filter(function (x) { return x.id === w.workout; })[0];
     return t && t.title ? t.title : 'Session ' + (w.workout || '');
   }
   function fmtShort(iso) { var p = iso.split('-'); return +p[2] + ' ' + MONTHS[+p[1] - 1]; }
@@ -1540,7 +1544,7 @@
   function applyImport(pi) {
     var T = training(), now = todayISO();
     pi.newEx.forEach(function (e) { T.exercises.push(e); });
-    if (pi.plan) T.plan = pi.plan;
+    if (pi.plan) { T.plan = pi.plan; planIds(T); }
     var up = {}; pi.upgrade.forEach(function (w) { up[wKey(w)] = w; });
     T.workouts = T.workouts.map(function (w) { var u = up[wKey(w)]; if (u) { u.importedAt = now; return u; } return w; });
     pi.add.forEach(function (w) { w.importedAt = now; T.workouts.push(w); });
@@ -2446,15 +2450,15 @@
     }
     var EX = exMap(T), ws = T.workouts.slice().sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : (a.start || '') < (b.start || '') ? 1 : -1; });
     if (!ws.length) {
-      return homeHeader() + '<section class="soon"><span class="soon-icon">' + I.dumbbell + '</span><h2 class="t-title">No workouts yet</h2>' +
-        '<p class="hint lead">Logging workouts in Terrapin is coming soon. Until then you can import them from Gym Log.</p>' +
-        '<div class="choice">' + gymFileBtn('Import workouts', 'btn secondary') + '</div></section>';
+      // nothing logged yet: straight to making a plan or an empty session (the tabs fill in after your first session)
+      return homeHeader() + (T.plan ? planLine() + startCard() : noPlanCard()) +
+        '<p class="hint page-note center">Done workouts elsewhere? ' + gymFileBtn('Import them', 'linkbtn inline') + '</p>';
     }
     var st = gymStats();
     if (gymOpen && gymOpen.indexOf('ex:') === 0 && st.EX[gymOpen.slice(3)]) return viewExercise(gymOpen.slice(3), st, ws);
     var tab = ['train', 'lifts', 'trophies', 'history'].indexOf(S.ui.gymTab) >= 0 ? S.ui.gymTab : 'train';
     var h = homeHeader() + gymTabs(tab);
-    if (tab === 'train') return h + startCard() + (S.gymStd == null ? levelCard(st) : '') + lastSessCard(st, ws) + weekCard(st) + teaserLine(st); // the one-off men's / women's question shows here until answered
+    if (tab === 'train') return h + (training().plan ? planLine() + startCard() : noPlanCard()) + (S.gymStd == null ? levelCard(st) : '') + lastSessCard(st, ws) + weekCard(st) + teaserLine(st); // the one-off men's / women's question shows here until answered
     if (tab === 'lifts') return h + levelMini(st) + liftsList(st, ws);
     if (tab === 'trophies') return h + scopeBar(st) + heroGym(st) + nextUpCard(st) + bestsCard(st) + viewMilestones(st, true);
     return h + historyList(st, ws, EX);
@@ -2696,22 +2700,23 @@
   function planW(letter) { var p = S.training && S.training.plan; return p ? p.workouts.filter(function (x) { return x.id === letter; })[0] : null; }
   function nextSession() {
     var T = training(), p = T.plan; if (!p || !p.workouts.length) return null;
-    var ids = p.workouts.map(function (x) { return x.id; }), ws = T.workouts.slice().sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : (a.start || '') < (b.start || '') ? -1 : 1; });
+    var ids = p.workouts.map(function (x) { return x.id; }), ws = T.workouts.filter(function (w) { return w.plan === p.id; }).sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : (a.start || '') < (b.start || '') ? -1 : 1; });
     var last = ws.length ? ws[ws.length - 1].workout : null, i = ids.indexOf(last);
     return sessionLabel(ids[i < 0 ? 0 : (i + 1) % ids.length]);
   }
   function sessionLabel(letter) {
-    var n = 0; training().workouts.forEach(function (w) { if (w.workout === letter && w.n > n) n = w.n; });
+    var pid = training().plan && training().plan.id, n = 0; training().workouts.forEach(function (w) { if (w.workout === letter && w.plan === pid && w.n > n) n = w.n; });
     return { letter: letter, n: n + 1, label: letter + (n + 1) };
   }
   // The last time this slot was done (same workout), else this exercise anywhere
-  function lastTime(letter, ex, beforeId) {
+  function lastTime(letter, ex, beforeId, slot) {
     var ws = training().workouts.slice().sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : (a.start || '') < (b.start || '') ? 1 : -1; });
     var any = null;
     for (var i = 0; i < ws.length; i++) {
       var w = ws[i]; if (w.partial || w.id === beforeId) continue;
-      var e = w.entries.filter(function (x) { return x.ex === ex; })[0]; if (!e || !e.sets.length) continue;
-      if (w.workout === letter) return { w: w, e: e, same: true };
+      var es = w.entries.filter(function (x) { return x.ex === ex && x.sets.length; }), e = es[0]; if (!e) continue;
+      if (slot) { var m = es.filter(function (x) { return x.slot === slot; })[0]; if (m) return { w: w, e: m, same: true }; }
+      else if (w.workout === letter) return { w: w, e: e, same: true };
       if (!any) any = { w: w, e: e, same: false };
     }
     return any;
@@ -2739,10 +2744,10 @@
   }
   function startSession(letter) {
     var T = training(), pw = planW(letter), L = sessionLabel(letter), now = Date.now();
-    var a = { id: 'w-' + todayISO() + '-' + L.label + '-' + now.toString(36), date: todayISO(), workout: letter, n: L.n, label: L.label, start: new Date(now).toISOString(), cur: 0, rest: null, go: null, entries: [] };
+    var a = { id: 'w-' + todayISO() + '-' + L.label + '-' + now.toString(36), date: todayISO(), plan: T.plan && T.plan.id, workout: letter, n: L.n, label: L.label, start: new Date(now).toISOString(), cur: 0, rest: null, go: null, entries: [] };
     (pw ? pw.slots : []).forEach(function (sl) {
-      var lt = lastTime(letter, sl.ex);
-      a.entries.push({ ex: sl.ex, slot: sl.slot, slotDef: { sets: sl.sets, lo: sl.lo, hi: sl.hi, rest: sl.rest, step: sl.step }, lt: lt ? { wid: lt.w.id, label: lt.w.label, same: lt.same, e: { sets: lt.e.sets.map(function (s) { return { w: s.w, r: s.r, band: s.band }; }) }, bar: lt.e.bar } : null, sets: [] });
+      var lt = lastTime(letter, sl.ex, null, sl.slot);
+      a.entries.push({ ex: sl.ex, slot: sl.slot, slotDef: { sets: sl.sets, lo: sl.lo, hi: sl.hi, open: sl.open, rest: sl.rest, step: sl.step, start: sl.start }, lt: lt ? { wid: lt.w.id, label: lt.w.label, same: lt.same, e: { sets: lt.e.sets.map(function (s) { return { w: s.w, r: s.r, band: s.band }; }) }, bar: lt.e.bar } : null, sets: [] });
     });
     a.draft = draftFor(a, 0);
     T.active = a; T.justDone = null; save(); keepAwake(true); render(); window.scrollTo(0, 0);
@@ -2804,8 +2809,8 @@
     d.addEventListener('click', done); setTimeout(done, popQ.length ? 2800 : 4200); // shorter when more are waiting
   }
   function asWorkout(a, endMs) { // the session in progress, as a finished workout
-    var w = { id: a.id, date: a.date, workout: a.workout, n: a.n, label: a.label, source: 'Terrapin', start: a.start, end: new Date(endMs || Date.now()).toISOString(), entries: [] };
-    a.entries.forEach(function (en) { if (!en.sets.length) return; var e = { ex: en.ex, slot: en.slot, sets: en.sets.map(function (s) { var o = { w: s.w, r: s.r, at: s.at }; ['band', 'note', 'rest', 'restSkipped', 'setTime'].forEach(function (k) { if (s[k] != null && s[k] !== '') o[k] = s[k]; }); return o; }) }; if (en.lt && en.lt.bar) e.bar = en.lt.bar; w.entries.push(e); });
+    var w = { id: a.id, date: a.date, plan: a.plan || undefined, workout: a.workout, n: a.n, label: a.label, source: 'Terrapin', start: a.start, end: new Date(endMs || Date.now()).toISOString(), entries: [] };
+    a.entries.forEach(function (en) { if (!en.sets.length) return; var e = { ex: en.ex, slot: en.slot, sets: en.sets.map(function (s) { var o = { w: s.w, r: s.r, at: s.at }; ['band', 'note', 'rest', 'restSkipped', 'setTime'].forEach(function (k) { if (s[k] != null && s[k] !== '') o[k] = s[k]; }); return o; }) }; if (en.lt && en.lt.bar) e.bar = en.lt.bar; if (!en.slot && en.slotDef) e.def = en.slotDef; if (en.swapped) e.swapped = en.swapped; w.entries.push(e); });
     if (a.note) w.note = a.note;
     return w;
   }
@@ -2894,16 +2899,16 @@
     var pw = planW(nx.letter), EX = exMap();
     var rows = pw.slots.map(function (sl) {
       var x = EX[sl.ex]; if (!x) return '';
-      var lt = lastTime(nx.letter, sl.ex), sg = lt && suggestFirst(sl, x, lt);
+      var lt = lastTime(nx.letter, sl.ex, null, sl.slot), sg = lt && suggestFirst(sl, x, lt);
       var wt = x.hold === 'body' ? (sg && sg.band ? esc(sg.band) + ' band' : 'bodyweight') : sg ? (sg.up ? 'try ' : '') + numFmt(sg.w) + ' kg' : '';
-      return '<div><span>' + esc(x.name) + '</span><span class="num">' + sl.sets + ' × ' + sl.lo + (sl.hi !== sl.lo ? '–' + sl.hi : '') + (wt ? ' · ' + wt : '') + '</span></div>';
+      return '<div><span>' + esc(x.name) + '</span><span class="num">' + sl.sets + ' × ' + repsText(sl) + (wt ? ' · ' + wt : '') + '</span></div>';
     }).join('');
     return '<section class="card startc"><div class="startc-top"><span class="badge">' + esc(nx.label) + '</span><div class="startc-tt"><span class="hint">Next in your rotation</span><h2 class="ex-name">Session ' + esc(nx.label) + ' · ' + esc(pw.title || '') + '</h2></div></div>' +
       '<div class="exlist">' + rows + '</div><button type="button" class="btn" data-act="startSess" data-v="' + esc(nx.letter) + '">Start ' + esc(nx.label) + '</button>' +
-      '<button type="button" class="linkbtn center" data-act="pickSess">Do a different session</button></section>';
+      '<div class="startc-alt"><button type="button" class="linkbtn" data-act="pickSess">Do a different session</button><button type="button" class="linkbtn" data-act="startFree">Start an empty session</button></div></section>';
   }
   function liveHead(a) {
-    return '<header class="lhead"><div class="grow"><span class="eyebrow">Session ' + esc(a.label) + ' · ' + esc(wTitle(a)) + '</span><span class="clock num" data-clock>' + clockFmt(Date.now() - new Date(a.start)) + '</span></div>' +
+    return '<header class="lhead"><div class="grow"><span class="eyebrow">' + (a.workout ? 'Session ' + esc(a.label) + ' · ' + esc(wTitle(a)) : 'Free session') + '</span><span class="clock num" data-clock>' + clockFmt(Date.now() - new Date(a.start)) + '</span></div>' +
       '<button type="button" class="finbtn" data-act="finishSess">Finish</button></header>';
   }
   function stepsBar(a) {
@@ -2935,6 +2940,7 @@
         '<p class="hint page-note">The screen flashes when your rest is over. The timer keeps counting if you lock your phone or switch apps.</p>';
       return h;
     }
+    if (!a.entries.length) return h + '<section class="card freestart"><h2 class="section-title">Free session</h2><p class="hint">Add exercises as you go. Sets count towards each exercise’s records; at the end you can keep the session in a plan.</p><button type="button" class="btn" data-act="liveAdd">' + I.plus + 'Add an exercise</button></section>';
     return h + exerciseCard(a);
   }
   function setText(x, s) { return x.hold === 'body' ? (s.w > 0 ? '+' + numFmt(s.w) + ' kg' : s.band ? esc(s.band) + ' band' : 'Bodyweight') + ' × ' + s.r : numFmt(s.w) + ' kg × ' + s.r; }
@@ -2960,7 +2966,7 @@
     var en = a.entries[a.cur], x = exMap()[en.ex], sd = en.slotDef || { sets: 3, lo: 8, hi: 12, rest: 90 }, n = en.sets.length, planned = sd.sets, done = n >= planned, d = a.draft || draftFor(a, a.cur);
     var lt = en.lt;
     var h = '<section class="card exnow' + (done ? ' met' : '') + '"><div class="mhead"><span class="hint">Exercise ' + (a.cur + 1) + ' of ' + a.entries.length + ' · ' + mmss(sd.rest || 90) + ' rest</span><span class="hint num">' + (done ? '✓ ' : '') + n + ' of ' + planned + ' sets</span></div>' +
-      '<h2 class="ex-title">' + esc(x.name) + '</h2><p class="hint">' + sd.sets + ' × ' + sd.lo + (sd.hi !== sd.lo ? '–' + sd.hi : '') + (x.hold === 'pair' ? ' · weight per dumbbell' : '') + (x.perSide ? ' · reps per side' : '') + (en.lt && en.lt.bar ? ' · includes ' + numFmt(en.lt.bar) + ' kg bar' : '') + '</p>';
+      '<h2 class="ex-title">' + esc(x.name) + '</h2><p class="hint">' + sd.sets + ' × ' + repsText(sd) + (en.swapped ? ' · instead of ' + esc((exMap()[en.swapped] || {}).name || '') : '') + (x.hold === 'pair' ? ' · weight per dumbbell' : '') + (x.perSide ? ' · reps per side' : '') + (en.lt && en.lt.bar ? ' · includes ' + numFmt(en.lt.bar) + ' kg bar' : '') + '</p>';
     if (a.go && !a.rest && n < planned + 2) h += '<p class="restover num">Rest over · <span data-over>' + mmss(Math.floor((Date.now() - a.go) / 1000)) + '</span> ago</p>';
     if (n === 0 && lt) { var sg = suggestFirst(sd, x, { e: lt.e }); if (sg) h += '<p class="sugg"><span aria-hidden="true">' + (sg.up ? '↑' : '→') + '</span><span>' + sg.why + '</span></p>'; }
     var bg = bigOf(en.ex, x), bwT = bg && stdOn() ? bwOn(todayISO()) : null;
@@ -2983,7 +2989,8 @@
       '<label class="stepper"><span class="lab">Reps' + (x.perSide ? ' each side' : '') + '</span><span class="box"><button type="button" data-act="bump" data-k="r" data-v="-1" aria-label="Fewer reps">−</button><input class="val num" inputmode="numeric" data-draft="r" value="' + (d.r || 0) + '" aria-label="Reps"><button type="button" data-act="bump" data-k="r" data-v="1" aria-label="More reps">+</button></span></label></div>';
     if (d.band) h += '<p class="hint">' + esc(d.band) + ' band, as last time</p>';
     h += a.noteOpen ? '<textarea class="setnote" data-draft="note" rows="2" placeholder="How did that set feel?">' + esc(d.note || '') + '</textarea>' : '<button type="button" class="notein" data-act="noteOpen">+ Add a note</button>';
-    h += '<button type="button" class="btn logbtn" data-act="logSet">Log ' + (n >= planned ? 'extra ' : '') + 'set ' + (n + 1) + '</button></section>';
+    h += '<button type="button" class="btn logbtn" data-act="logSet">Log ' + (n >= planned ? 'extra ' : '') + 'set ' + (n + 1) + '</button>' +
+      '<div class="exalt">' + (n === 0 ? '<button type="button" class="linkbtn" data-act="liveSwap">Swap exercise</button>' : '') + '<button type="button" class="linkbtn" data-act="liveAdd">' + I.plus + 'Add an exercise</button></div></section>';
     return h;
   }
 
@@ -3051,6 +3058,126 @@
     var b = backupState(); if (!b.due || (b.never && b.wi + b.sess < 5)) return '';
     return '<div class="bk-nudge"><span class="t">' + (b.never ? 'No backup yet. ' : 'Last backup ' + agoWords(b.days) + ' ago. ') + '<span class="soft">' + esc(unsavedLine(b)) + '</span></span><button type="button" class="tintbtn" data-act="backupAll">Back up</button></div>';
   }
+
+  // ---------------------------------------------------------------------------------------------
+  // Plans. T.plan is the active plan; T.shelf holds the others. Every plan, session slot and logged
+  // session carries a permanent id: a slot (one exercise in one session of one plan) is what "last
+  // time" and "to beat" follow, and what lets charts split curls in A from curls in C later on.
+  // A slot copied from another plan keeps a link back to it (from).
+  // ---------------------------------------------------------------------------------------------
+  function newId(pre) { return pre + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+  function planIds(T) { // returns true when it had to add anything, so the caller can save
+    var ch = false; if (!T.shelf) { T.shelf = []; ch = true; }
+    [T.plan].concat(T.shelf).forEach(function (p) {
+      if (!p) return;
+      if (!p.id) { ch = true; p.id = newId('p-'); if (p === T.plan) T.workouts.forEach(function (w) { if (!w.plan && w.workout && p.workouts.some(function (x) { return x.id === w.workout; })) w.plan = p.id; }); }
+      p.workouts.forEach(function (pw) { (pw.slots || []).forEach(function (sl) { if (!sl.slot) { sl.slot = newId('s-'); ch = true; } }); });
+    });
+    return ch;
+  }
+  function allPlans() { var T = training(); planIds(T); return (T.plan ? [T.plan] : []).concat(T.shelf); }
+  function planById(id) { return allPlans().filter(function (p) { return p.id === id; })[0] || null; }
+  function planWorkouts(pid) { return training().workouts.filter(function (w) { return w.plan === pid; }); }
+  function repsText(sl) { return sl.open ? sl.lo + '+' : sl.lo + (sl.hi !== sl.lo ? '–' + sl.hi : ''); }
+  function nextLetter(p) { var used = p.workouts.map(function (x) { return x.id; }); for (var i = 0; i < 26; i++) { var L = String.fromCharCode(65 + i); if (used.indexOf(L) < 0) return L; } return 'Z' + used.length; }
+  function exByName(name) { var n = name.trim().toLowerCase(); return training().exercises.filter(function (e) { return e.name.toLowerCase() === n; })[0] || null; }
+  function exFor(name, hold, perSide) { // find the exercise by name, or add it to your library
+    var x = exByName(name), T = training();
+    if (!x) { var base = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'ex', id = base, k = 2; while (exMap()[id]) id = base + '-' + k++; x = { id: id, name: name.trim(), hold: hold, perSide: perSide }; T.exercises.push(x); }
+    else { x.hold = hold; x.perSide = perSide; }
+    return x;
+  }
+  function useCount(pid) { var ws = planWorkouts(pid); if (!ws.length) return 'Not used yet'; var last = ws.reduce(function (a, w) { return w.date > a ? w.date : a; }, ''); return 'Used ' + plural(ws.length, 'time') + ', last on ' + fmtShort(last); }
+
+  function planLine() {
+    var p = training().plan;
+    return '<button type="button" class="planline" data-act="plans"><span class="hint">Plan</span><b>' + esc(p ? p.name : 'No plan yet') + '</b><span class="go">' + (p ? 'Change' : 'Make one') + I.fwd + '</span></button>';
+  }
+  function noPlanCard() {
+    return '<section class="card startc"><h2 class="section-title">No plan yet</h2><p class="hint">A plan is the sessions you rotate through, like A, B and C, each with its exercises, sets and reps. Terrapin then suggests your weights and shows what to beat.</p>' +
+      '<button type="button" class="btn" data-act="planNew">Make a plan</button><button type="button" class="linkbtn center" data-act="startFree">Start an empty session</button></section>';
+  }
+  function viewPlans() {
+    var T = training(), ps = allPlans();
+    var h = '<header class="head"><button type="button" class="iconbtn" data-act="home" aria-label="Back">' + I.back + '</button><h1 class="brand grow">Plans</h1></header>';
+    h += '<p class="hint page-note">The Train tab follows your active plan. Switching plans keeps all your history and records.</p>';
+    ps.forEach(function (p) {
+      var on = p === T.plan, nEx = p.workouts.reduce(function (n, pw) { return n + pw.slots.length; }, 0);
+      h += '<section class="card plancard' + (on ? ' on' : '') + '"><div class="pc-top"><div class="grow"><h2 class="section-title">' + esc(p.name) + '</h2><span class="hint">' + plural(p.workouts.length, 'session') + ' · ' + plural(nEx, 'exercise') + '<br>' + esc(useCount(p.id)) + '</span></div>' + (on ? '<span class="pill">Active</span>' : '') + '</div>' +
+        '<div class="pc-sess">' + p.workouts.map(function (pw) { return '<span><b>' + esc(pw.id) + '</b> ' + esc(pw.title || pw.slots.map(function (sl) { var x = exMap()[sl.ex]; return x ? x.name : sl.ex; }).slice(0, 2).join(', ')) + '</span>'; }).join('') + '</div>' +
+        '<div class="pc-btns"><button type="button" class="btn secondary" data-act="planEdit" data-id="' + esc(p.id) + '">Edit</button>' + (on ? '' : '<button type="button" class="tintbtn" data-act="planUse" data-id="' + esc(p.id) + '">Use this plan</button>') + '</div></section>';
+    });
+    h += '<button type="button" class="btn secondary addbtn" data-act="planNew">' + I.plus + 'New plan</button>';
+    return h;
+  }
+  function viewPlanEdit() {
+    var T = training(), p = planById(S.ui.planEd); if (!p) { screen = 'plans'; return viewPlans(); }
+    var on = p === T.plan, EX = exMap();
+    var h = '<header class="head"><button type="button" class="iconbtn" data-act="plans" aria-label="Back to plans">' + I.back + '</button><h1 class="brand grow">Edit plan</h1></header>';
+    h += '<section class="card"><div class="field"><label class="lbl" for="pl-name">Name</label><input id="pl-name" class="text" type="text" maxlength="40" value="' + esc(p.name) + '" data-change="planName"></div>' +
+      (on ? '<p class="hint">This is your active plan. Changes apply from your next session; sessions you’ve logged stay as they were.</p>' : '<button type="button" class="tintbtn wide" data-act="planUse" data-id="' + esc(p.id) + '">Use this plan</button>') + '</section>';
+    p.workouts.forEach(function (pw, i) {
+      h += '<section class="card sesscard"><div class="sc-top"><span class="badge">' + esc(pw.id) + '</span><input class="text sc-title" type="text" maxlength="40" placeholder="Session ' + esc(pw.id) + '" value="' + esc(pw.title || '') + '" data-change="planSessTitle" data-i="' + i + '" aria-label="Session ' + esc(pw.id) + ' title"></div>';
+      h += '<div class="exrows">' + pw.slots.map(function (sl, k) {
+        var x = EX[sl.ex] || { name: sl.ex };
+        return '<div class="exrow"><button type="button" class="er-main" data-act="planEx" data-i="' + i + '" data-k="' + k + '"><span class="er-n">' + esc(x.name) + '</span><span class="hint num">' + sl.sets + ' × ' + repsText(sl) + (x.perSide ? ' per side' : '') + ' · ' + mmss(sl.rest || 90) + ' rest' + (sl.start && !lastTime(pw.id, sl.ex, null, sl.slot) ? ' · from ' + numFmt(sl.start) + ' kg' : '') + '</span></button>' +
+          '<span class="er-mv"><button type="button" class="mv" data-act="planExMove" data-i="' + i + '" data-k="' + k + '" data-v="-1" aria-label="Move up"' + (k === 0 ? ' disabled' : '') + '>' + I.up + '</button><button type="button" class="mv" data-act="planExMove" data-i="' + i + '" data-k="' + k + '" data-v="1" aria-label="Move down"' + (k === pw.slots.length - 1 ? ' disabled' : '') + '>' + I.down + '</button></span></div>';
+      }).join('') + '</div>';
+      if (!pw.slots.length) h += '<p class="hint">No exercises yet.</p>';
+      h += '<button type="button" class="linkbtn addex" data-act="planExAdd" data-i="' + i + '">' + I.plus + 'Add exercise</button>' +
+        '<div class="sc-foot"><button type="button" class="textbtn" data-act="planSessDup" data-i="' + i + '">Duplicate session</button><button type="button" class="textbtn danger" data-act="planSessDel" data-i="' + i + '">Delete session</button></div></section>';
+    });
+    h += '<button type="button" class="btn secondary addbtn" data-act="planSessAdd">' + I.plus + 'Add session ' + esc(nextLetter(p)) + '</button>';
+    h += '<p class="hint page-note">The rotation goes in letter order and carries on from your last session. Session numbers (A1, A2…) count per plan.</p>';
+    if (!on) h += '<button type="button" class="textbtn danger center" data-act="planDel">Delete this plan</button>';
+    return h;
+  }
+  // The exercise sheet: for a plan (with starting weight, step and drop sets) or the session in progress
+  function slotSheet(opts) { // opts: { sl, title, ok, live, onSave(fields), onRemove }
+    var sl = opts.sl || {}, x = sl.ex ? exMap()[sl.ex] : null, hold = x ? (x.hold === 'body' || x.hold === 'pair' ? x.hold : 'one') : 'pair', ps = x ? !!x.perSide : false, rest = sl.rest || 90;
+    var segH = function (name, opts2, cur) { return '<div class="seg big" role="group" data-f="' + name + '">' + opts2.map(function (o) { return '<button type="button" data-v="' + o[0] + '" aria-pressed="' + (String(o[0]) === String(cur)) + '">' + o[1] + '</button>'; }).join('') + '</div>'; };
+    var h = '<datalist id="exdl">' + training().exercises.map(function (e) { return '<option value="' + esc(e.name) + '">'; }).join('') + '</datalist>' +
+      '<div class="field"><label class="lbl" for="x-name">Exercise</label><input id="x-name" class="text" type="text" list="exdl" maxlength="50" autocomplete="off" placeholder="Bicep curls" value="' + esc(x ? x.name : '') + '"></div>' +
+      '<div class="field"><span class="lbl">How it’s held</span>' + segH('hold', [['one', 'One weight'], ['pair', 'A pair'], ['body', 'Your body']], hold) + '<p class="hint" data-holdhint></p></div>' +
+      '<div class="lrow"><span class="lbl">Reps per side</span>' + segH('ps', [['0', 'No'], ['1', 'Yes']], ps ? '1' : '0') + '</div>' +
+      '<div class="xgrid"><div class="field"><label class="lbl" for="x-sets">Sets</label><div class="stepper"><div class="box"><button type="button" data-st="-1" aria-label="One fewer set">−</button><input id="x-sets" class="val num" type="number" inputmode="numeric" min="1" max="10" value="' + (sl.sets || 3) + '"><button type="button" data-st="1" aria-label="One more set">+</button></div></div></div>' +
+      '<div class="field"><span class="lbl">Reps</span><div class="reps"><input id="x-lo" class="text num" type="number" inputmode="numeric" min="1" max="100" aria-label="Reps from" value="' + (sl.lo || 8) + '"><span>to</span><input id="x-hi" class="text num" type="number" inputmode="numeric" min="1" max="100" aria-label="Reps to" placeholder="+" value="' + (sl.open ? '' : sl.hi || 12) + '"></div></div></div>' +
+      '<p class="hint xhint">Same number twice for exact reps. Leave the second box empty for as many as you can (8+).</p>' +
+      '<div class="field"><span class="lbl">Rest</span>' + segH('rest', [[60, '1:00'], [90, '1:30'], [120, '2:00'], [180, '3:00']], [60, 90, 120, 180].indexOf(rest) >= 0 ? rest : 90) + '</div>';
+    if (!opts.live) h += '<div class="xgrid"><div class="field"><label class="lbl" for="x-start">Starting weight</label><div class="unitin"><input id="x-start" class="text num" type="number" inputmode="decimal" step="any" placeholder="–" value="' + (sl.start || '') + '"><span>kg</span></div></div>' +
+      '<div class="field"><label class="lbl" for="x-step">Weight step</label><div class="unitin"><input id="x-step" class="text num" type="number" inputmode="decimal" step="any" value="' + (sl.step || 2.5) + '"><span>kg</span></div></div></div>' +
+      '<p class="hint xhint">The starting weight is only used until you’ve logged this exercise. After that, Terrapin suggests the next weight, adding the step when you hit the top of your reps.</p>' +
+      '<div class="lrow"><span class="lbl">Drop the weight on later sets</span>' + segH('drop', [['0', 'No'], ['1', 'Yes']], sl.dropAsNeeded ? '1' : '0') + '</div>';
+    var read = function (bk) {
+      var f = function (n) { var b = bk.querySelector('[data-f=' + n + '] [aria-pressed=true]'); return b ? b.dataset.v : null; }, num = function (id) { var e = bk.querySelector(id); return e && e.value !== '' ? parseFloat(e.value) : null; };
+      var lo = num('#x-lo'), hi = num('#x-hi');
+      var nm0 = bk.querySelector('#x-name').value.trim(), ex0 = exByName(nm0), h0 = f('hold');
+      return { name: nm0, hold: h0 === 'one' ? (ex0 && ex0.hold === 'single' ? 'single' : 'barbell') : h0, perSide: f('ps') === '1', sets: num('#x-sets'), lo: lo, hi: hi == null ? lo : Math.max(lo || 0, hi), open: hi == null, rest: +f('rest'), start: num('#x-start'), step: num('#x-step') || 2.5, drop: f('drop') === '1' };
+    };
+    sheet(opts.title, h, { ok: opts.ok, alt: opts.onRemove ? 'Remove from session' : null, onAlt: opts.onRemove, check: function (bk) {
+      var r = read(bk), bad = !r.name ? ['#x-name', 'Name the exercise'] : !(r.sets >= 1 && r.sets <= 10) ? ['#x-sets', 'Sets: 1 to 10'] : !(r.lo >= 1 && r.lo <= 100) ? ['#x-lo', 'Reps: at least 1'] : null;
+      if (bad) { toast(bad[1], 'err'); bk.querySelector(bad[0]).focus(); } return !bad;
+    }, onOk: function (bk) { opts.onSave(read(bk)); } });
+    var bk = document.querySelector('.sheet-back:last-child'); if (!bk) return;
+    bk.querySelector('.sheet').classList.add('xsheet');
+    var holdHint = function () { var v = bk.querySelector('[data-f=hold] [aria-pressed=true]').dataset.v, e = exByName(bk.querySelector('#x-name').value); bk.querySelector('[data-holdhint]').textContent = (v === 'pair' ? 'Log the weight of one dumbbell; totals count both. ' : v === 'body' ? 'Log any added or assisted weight. ' : '') + (e ? 'Applies to ' + e.name.toLowerCase() + ' everywhere you do it.' : ''); };
+    bk.querySelectorAll('.seg[data-f] button').forEach(function (b) { b.addEventListener('click', function () { b.parentNode.querySelectorAll('button').forEach(function (q) { q.setAttribute('aria-pressed', String(q === b)); }); holdHint(); }); });
+    bk.querySelectorAll('[data-st]').forEach(function (b) { b.addEventListener('click', function () { var i = bk.querySelector('#x-sets'); i.value = Math.max(1, Math.min(10, (+i.value || 3) + +b.dataset.st)); }); });
+    var nm = bk.querySelector('#x-name');
+    nm.addEventListener('input', function () { var e = exByName(nm.value); if (e) { [['hold', e.hold === 'body' || e.hold === 'pair' ? e.hold : 'one'], ['ps', e.perSide ? '1' : '0']].forEach(function (q) { bk.querySelectorAll('[data-f=' + q[0] + '] button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.v === q[1])); }); }); } holdHint(); });
+    holdHint(); if (!x) nm.focus();
+  }
+  function slotFrom(r, old) { // a plan slot from the sheet's fields; the same exercise keeps its slot id, a different one starts fresh
+    var x = exFor(r.name, r.hold, r.perSide), keep = old && old.ex === x.id;
+    var sl = { slot: keep ? old.slot : newId('s-'), ex: x.id, sets: r.sets, lo: r.lo, hi: r.open ? r.lo : r.hi, rest: r.rest, step: r.step };
+    if (r.open) sl.open = true; if (r.start) sl.start = r.start; if (r.drop) sl.dropAsNeeded = true; if (keep && old.from) sl.from = old.from;
+    return sl;
+  }
+  function freeCard(w) { // a session logged without a plan: offer to keep it as a plan session
+    if (w.workout || !w.entries.length) return '';
+    return '<section class="card"><h2 class="section-title">Keep this as a plan session?</h2><p>Save ' + (w.entries.length === 1 ? 'this exercise' : 'these ' + w.entries.length + ' exercises') + ' as a session in a plan. Next time Terrapin can suggest your weights and show what to beat, starting from today.</p>' +
+      '<button type="button" class="tintbtn wide" data-act="freeToPlan" data-id="' + esc(w.id) + '">Add to a plan</button></section>';
+  }
   function viewDone(w, st) {
     var EX = exMap(), kg = sessKg(w, EX), prs = st.pr[w.id] || {}, nPr = Object.keys(prs).length;
     var prev = st.ws.filter(function (x) { return x.workout === w.workout && x.id !== w.id && !x.partial && x.date <= w.date; }).pop();
@@ -3060,7 +3187,7 @@
     var planned = 0, pw = planW(w.workout); if (pw) pw.slots.forEach(function (sl) { planned += sl.sets; });
     var allDone = planned && sessSets(w) >= planned;
     var name = S.profile && S.profile.name ? ', ' + esc(S.profile.name) : '';
-    var h = '<header class="head"><div class="head-titles grow"><span class="eyebrow">' + fmtDay(w.date, true) + ' · ' + esc(wTitle(w)) + '</span><h1 class="brand">' + esc(w.label) + ' done</h1></div></header>' +
+    var h = '<header class="head"><div class="head-titles grow"><span class="eyebrow">' + fmtDay(w.date, true) + ' · ' + esc(wTitle(w)) + '</span><h1 class="brand">' + (w.workout ? esc(w.label) : 'Session') + ' done</h1></div></header>' +
       '<div class="done-hero"><p class="big">Nice work' + name + '.</p><p class="hint">' + (allDone ? 'Every planned set done' : sessSets(w) + ' sets logged') + (nPr ? ', and ' + nPr + (nPr === 1 ? ' new record.' : ' new records.') : '.') + '</p></div>';
     h += '<div class="grid2"><div class="tile"><span class="k">Lifted</span><span class="v num">' + fmtKgInt(kg) + '</span><span class="s">' + (prev ? (kg >= sessKg(prev, EX) ? '↑ ' : '↓ ') + fmtKgInt(Math.abs(kg - sessKg(prev, EX))) + ' on ' + esc(prev.label) : sessSets(w) + ' sets') + '</span></div>' +
       '<div class="tile"><span class="k">Time</span><span class="v num">' + mins + ' min</span><span class="s">' + (rests.length ? 'average rest ' + mmss(Math.round(rests.reduce(function (a, b) { return a + b; }, 0) / rests.length)) : sessSets(w) + ' sets') + '</span></div></div>';
@@ -3080,7 +3207,7 @@
       pas.map(function (q) { return '<div><span class="ic ok">' + I.check + '</span><span class="t"><b>' + esc(st.EX[q.ex].name) + ' passed ' + esc(msName(msShort(q.m[0]))) + '</b><span>' + KW[q.key] + ' · ' + fmtMass(q.m[2]) + '</span></span></div>'; }).join('') + '</div></section>';
     h += sessionStair(w, st);
     h += '<section class="card"><div class="mhead"><h2 class="section-title">How it felt</h2><span class="hint">optional</span></div><textarea class="setnote" data-change="sessNote" data-id="' + esc(w.id) + '" rows="3" placeholder="A note for the whole session">' + esc(w.note || '') + '</textarea></section>' +
-      shareRow(w) + backupCard(w) + '<button type="button" class="btn" data-act="doneOk">Done</button>';
+      shareRow(w) + freeCard(w) + backupCard(w) + '<button type="button" class="btn" data-act="doneOk">Done</button>';
     var rv = training().reveal;
     if (rv && rv.wid === w.id && got[rv.i]) h += revealCard(got, rv.i);
     return h;
@@ -3110,7 +3237,9 @@
     if (screen === 'setup') app.innerHTML = viewSetup();
     else if (screen === 'prompt') app.innerHTML = viewPrompt();
     else if (screen === 'settings') app.innerHTML = viewSettings();
-    app.className = 'app ' + (screen === 'home' ? 'home' : screen === 'prompt' ? 'promptscr' : screen === 'setup' ? 'setupscr' : 'settingsscr');
+    else if (screen === 'plans') app.innerHTML = viewPlans();
+    else if (screen === 'plan') app.innerHTML = viewPlanEdit();
+    app.className = 'app ' + (screen === 'home' ? 'home' : screen === 'prompt' ? 'promptscr' : screen === 'setup' ? 'setupscr' : screen === 'plans' || screen === 'plan' ? 'settingsscr planscr' : 'settingsscr');
     var gymOn = screen === 'home' && S.gym && S.ui.section === 'gym';
     if (screen === 'home') { app.innerHTML = gymOn ? viewGym() : viewHome(); if (!gymOn) drawChart(); }
     tidyText(app);
@@ -3143,6 +3272,84 @@
     setTol: function (el) { captureSetup(); form.tol = +el.dataset.v; render(); },
     setGym: function () { captureSetup(); form.gym = !form.gym; render(); var b = document.querySelector('.optin'); if (b) b.focus({ preventScroll: true }); },
     startSess: function (el) { startSession(el.dataset.v); },
+    plans: function () { go('plans'); },
+    planEdit: function (el) { S.ui.planEd = el.dataset.id; go('plan'); },
+    planNew: function () {
+      var T = training(), p = { id: newId('p-'), name: 'My plan', workouts: [{ id: 'A', name: 'Session A', title: '', slots: [] }] };
+      if (!T.plan) T.plan = p; else T.shelf.push(p);
+      T.started = true; S.ui.planEd = p.id; save(); go('plan');
+      setTimeout(function () { var i = document.getElementById('pl-name'); if (i) { i.focus(); i.select(); } }, 80);
+    },
+    planUse: function (el) {
+      var T = training(), p = planById(el.dataset.id); if (!p || p === T.plan) return;
+      T.shelf = T.shelf.filter(function (q) { return q !== p; }); if (T.plan) T.shelf.unshift(T.plan); T.plan = p;
+      save(); go('plans'); toast('Now using ' + p.name, 'ok');
+    },
+    planDel: function () {
+      var T = training(), p = planById(S.ui.planEd); if (!p || p === T.plan) return;
+      if (!confirm('Delete “' + p.name + '”? Sessions you logged with it stay in your history.')) return;
+      T.shelf = T.shelf.filter(function (q) { return q !== p; }); save(); go('plans');
+    },
+    planSessAdd: function () { var p = planById(S.ui.planEd), L = nextLetter(p); p.workouts.push({ id: L, name: 'Session ' + L, title: '', slots: [] }); save(); render(); },
+    planSessDup: function (el) {
+      var p = planById(S.ui.planEd), pw = p.workouts[+el.dataset.i], L = nextLetter(p);
+      p.workouts.splice(+el.dataset.i + 1, 0, { id: L, name: 'Session ' + L, title: pw.title ? pw.title + ' (copy)' : '', slots: pw.slots.map(function (sl) { var c = JSON.parse(JSON.stringify(sl)); c.slot = newId('s-'); c.from = sl.slot; return c; }) });
+      p.workouts.sort(function (a, b) { return a.id < b.id ? -1 : 1; }); save(); render(); toast('Session ' + L + ' added');
+    },
+    planSessDel: function (el) {
+      var p = planById(S.ui.planEd), pw = p.workouts[+el.dataset.i];
+      if (pw.slots.length && !confirm('Delete Session ' + pw.id + '? Sessions you logged stay in your history.')) return;
+      p.workouts.splice(+el.dataset.i, 1); save(); render();
+    },
+    planEx: function (el) {
+      var p = planById(S.ui.planEd), pw = p.workouts[+el.dataset.i], k = +el.dataset.k, old = pw.slots[k];
+      slotSheet({ sl: old, title: 'Session ' + pw.id + ': ' + ((exMap()[old.ex] || {}).name || 'exercise'), ok: 'Save', onSave: function (r) { pw.slots[k] = slotFrom(r, old); save(); render(); }, onRemove: function () { pw.slots.splice(k, 1); save(); render(); } });
+    },
+    planExAdd: function (el) {
+      var p = planById(S.ui.planEd), pw = p.workouts[+el.dataset.i];
+      slotSheet({ title: 'Add to Session ' + pw.id, ok: 'Add exercise', onSave: function (r) { pw.slots.push(slotFrom(r)); save(); render(); } });
+    },
+    planExMove: function (el) {
+      var pw = planById(S.ui.planEd).workouts[+el.dataset.i], k = +el.dataset.k, j = k + +el.dataset.v; if (j < 0 || j >= pw.slots.length) return;
+      var t = pw.slots[k]; pw.slots[k] = pw.slots[j]; pw.slots[j] = t; save(); render();
+    },
+    startFree: function () {
+      var T = training(), now = Date.now();
+      T.active = { id: 'w-' + todayISO() + '-free-' + now.toString(36), date: todayISO(), workout: null, n: 0, label: 'Free', start: new Date(now).toISOString(), cur: 0, rest: null, go: null, entries: [] };
+      T.justDone = null; T.started = true; save(); keepAwake(true); render(); window.scrollTo(0, 0);
+    },
+    liveAdd: function () {
+      var a = training().active; if (!a) return;
+      slotSheet({ live: true, title: 'Add an exercise', ok: 'Add', onSave: function (r) {
+        var x = exFor(r.name, r.hold, r.perSide), lt = lastTime(null, x.id);
+        a.entries.splice(a.entries.length ? a.cur + 1 : 0, 0, { ex: x.id, slot: null, slotDef: { sets: r.sets, lo: r.lo, hi: r.open ? r.lo : r.hi, open: r.open, rest: r.rest, step: 2.5 }, lt: lt ? { wid: lt.w.id, label: lt.w.label, same: false, e: { sets: lt.e.sets.map(function (s) { return { w: s.w, r: s.r, band: s.band }; }) } } : null, sets: [] });
+        a.cur = a.entries.length === 1 ? 0 : a.cur + 1; a.addExtra = false; a.draft = draftFor(a, a.cur); save(); render();
+      } });
+    },
+    liveSwap: function () {
+      var a = training().active, en = a && a.entries[a.cur]; if (!en || en.sets.length) return;
+      var x0 = exMap()[en.ex];
+      slotSheet({ live: true, sl: { sets: en.slotDef.sets, lo: en.slotDef.lo, hi: en.slotDef.hi, open: en.slotDef.open, rest: en.slotDef.rest }, title: 'Swap ' + x0.name + ' for…', ok: 'Swap', onSave: function (r) {
+        var x = exFor(r.name, r.hold, r.perSide), lt = lastTime(null, x.id);
+        if (x.id === en.ex) return;
+        a.entries[a.cur] = { ex: x.id, slot: null, swapped: en.swapped || en.ex, slotDef: { sets: r.sets, lo: r.lo, hi: r.open ? r.lo : r.hi, open: r.open, rest: r.rest, step: 2.5 }, lt: lt ? { wid: lt.w.id, label: lt.w.label, same: false, e: { sets: lt.e.sets.map(function (s) { return { w: s.w, r: s.r, band: s.band }; }) } } : null, sets: [] };
+        a.draft = draftFor(a, a.cur); save(); render(); toast('Swapped for ' + x.name + ' today only');
+      } });
+    },
+    freeToPlan: function (el) {
+      var T = training(), w = T.workouts.filter(function (q) { return q.id === el.dataset.id; })[0]; if (!w) return;
+      var ps = allPlans();
+      sheet('Add to which plan?', '<div class="picklist">' + ps.map(function (p) { return '<button type="button" class="pickrow" data-pick="' + esc(p.id) + '"><span>' + esc(p.name) + '</span><span class="hint">as Session ' + esc(nextLetter(p)) + '</span></button>'; }).join('') +
+        '<button type="button" class="pickrow" data-pick="new"><span>A new plan</span><span class="hint">as Session A</span></button></div>', { list: true, onPick: function (id) {
+        var p = id === 'new' ? null : planById(id);
+        if (!p) { p = { id: newId('p-'), name: 'My plan', workouts: [] }; if (!T.plan) T.plan = p; else T.shelf.push(p); }
+        var L = nextLetter(p), pw = { id: L, name: 'Session ' + L, title: '', slots: [] };
+        w.entries.forEach(function (e) { var d = e.def || {}, rs = e.sets.map(function (s) { return s.r; }), sl = { slot: newId('s-'), ex: e.ex, sets: d.sets || e.sets.length, lo: d.lo || Math.min.apply(null, rs), hi: d.hi || Math.max.apply(null, rs), rest: d.rest || 90, step: d.step || 2.5 }; if (d.open) sl.open = true; pw.slots.push(sl); e.slot = sl.slot; delete e.def; });
+        p.workouts.push(pw); w.plan = p.id; w.workout = L; w.n = 1; w.label = L + '1';
+        save(); S.ui.planEd = p.id; T.justDone = null; go('plan'); toast('Saved as Session ' + L + ' of ' + p.name, 'ok');
+      } });
+    },
+
     pickSess: function () {
       var p = training().plan; if (!p) return;
       sheet('Which session?', '<div class="picklist">' + p.workouts.map(function (pw) { var L = sessionLabel(pw.id); return '<button type="button" class="pickrow" data-pick="' + esc(pw.id) + '"><span>Session ' + esc(L.label) + ' · ' + esc(pw.title || '') + '</span><span class="hint">' + pw.slots.length + ' exercises</span></button>'; }).join('') + '</div>', { list: true, onPick: startSession });
@@ -3340,6 +3547,8 @@
   app.addEventListener('change', function (e) {
     var el = e.target, k = el.dataset.change; if (!k) return;
     if (k === 'name') { S.profile.name = el.value.trim().slice(0, 30); save(); toast('Saved', 'ok'); }
+    else if (k === 'planName') { var pl = planById(S.ui.planEd); if (pl) { pl.name = el.value.trim().slice(0, 40) || 'My plan'; save(); } }
+    else if (k === 'planSessTitle') { var pl2 = planById(S.ui.planEd), pw = pl2 && pl2.workouts[+el.dataset.i]; if (pw) { pw.title = el.value.trim().slice(0, 40); save(); } }
     else if (k === 'unitPick') {
       // switching units keeps what you've typed: it's read in the old units, stored in kg, and redrawn in the new ones
       if (el.dataset.scope === 'setup') { captureSetup(); form.units = el.value; }
