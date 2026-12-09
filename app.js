@@ -4,7 +4,7 @@
   'use strict';
 
   var KEY = 'purpleturtle.v1'; // kept from the app's old name so existing weigh-ins carry over
-  var VERSION = '2.36';
+  var VERSION = '2.38';
   var LB = 0.45359237;          // kg per lb
   var KCAL_PER_KG = 7700;       // approx. energy in 1 kg of body-weight change
   var ALPHA = 0.1;
@@ -416,6 +416,7 @@
     if (m && m.todayEntry) h += '<div class="today-block"><div class="today"><span class="tick">' + I.check + '</span><span class="t two"><span class="eyebrow">Today</span><span>' + dl + ' <b class="num">' + fmtW(m.todayEntry.kg) + '</b></span></span><button type="button" class="linkbtn" data-act="editToday">Edit</button></div><p class="today-sub">' + todayLine(m, bn) + '</p></div>';
     else h += '<div class="today"><span class="ring" aria-hidden="true"></span><span class="t two"><span class="eyebrow">Today</span><span class="soft">' + dl + '</span></span><button type="button" class="tintbtn" data-act="editToday">Add weight</button></div>';
 
+    h += backupNudge();
     if (!m) return h + '<section class="card"><p class="empty">Add your first weigh-in to start your trend.</p></section>';
 
     h += heroChart(m, p);
@@ -1352,7 +1353,7 @@
       '<div class="field"><span class="lbl">Units</span>' + seg('units', [['kg', 'kg'], ['st', 'st &amp; lb'], ['lb', 'lb']], p.units, true) + '</div></section>';
     h += '<section class="card"><h2 class="section-title">Gym</h2><div class="group"><div class="lrow"><span class="lbl">Include Gym Tracker</span>' + seg('gym', [['0', 'Off'], ['1', 'On']], S.gym ? '1' : '0') + '</div>' +
       '<p class="hint">Adds a Gym button next to settings for logging workouts. Turning it off hides it but keeps anything you’ve logged.</p></div>' +
-      (S.gym ? '<div class="group"><span class="lbl">Strength levels: compare against</span>' + seg('gymStd', [['m', 'Men’s'], ['f', 'Women’s'], ['off', 'Off']], stdOn() ? S.gymStd : 'off') +
+      (S.gym ? '<div class="group"><span class="lbl">Strength levels: compare against</span>' + seg('gymStd', [['m', 'Men’s'], ['f', 'Women’s'], ['off', 'Off']], stdOn() ? S.gymStd : 'off', true) +
         '<p class="hint">Levels for squat, bench and deadlift from Strength Level’s tables for lifters your weight: Beginner is stronger than 5% of lifters, Novice 20%, Intermediate 50%, Advanced 80%, Elite 95%. Men’s and women’s tables differ.</p></div>' : '') +
       (S.gym ? '<div class="group"><div class="lrow"><span class="lbl">Count bodyweight exercises</span>' + seg('gymBody', [['0', 'Off'], ['1', 'On']], S.gymBody ? '1' : '0') + '</div>' +
         '<p class="hint">Adds your bodyweight × reps for pull-ups and other bodyweight exercises to weight lifted and milestones, using your trend weight that day. Band help can’t be measured, so banded sets count as full bodyweight.</p></div>' : '') +
@@ -1390,9 +1391,10 @@
 
     h += '<section class="card"><h2 class="section-title">Share &amp; back up</h2><div class="group"><div class="stack">' +
       '<button type="button" class="btn secondary" data-act="share">Share my chart as an image</button>' +
-      '<button type="button" class="btn secondary" data-act="export">Export backup</button>' +
-      '<label class="btn secondary filebtn">Import backup<input type="file" accept="application/json,.json" data-change="import" class="hidden"></label></div>' +
-      '<p class="hint">Your weigh-ins' + (hasWorkouts() ? ' and workouts' : '') + ' live only on this phone, in this browser. Export a backup now and then (to iCloud or Google Drive, say) so a new phone doesn’t mean starting again.</p></div></section>';
+      '<button type="button" class="btn secondary" data-act="export">Back up everything</button>' +
+      '<label class="btn secondary filebtn">Restore from a backup<input type="file" accept="application/json,.json" data-change="import" class="hidden"></label></div>' +
+      '<p class="bk-when' + (backupState().due ? ' due' : '') + '">' + esc(lastBackupLine(backupState())) + '</p>' +
+      '<p class="hint">Your weigh-ins' + (hasWorkouts() ? ' and workouts' : '') + ' live only on this phone, in this browser. Back up now and then (to iCloud or Google Drive, say) so a new phone doesn’t mean starting again. Restoring takes full backups and single-session files.</p></div></section>';
     h += '<section class="card"><h2 class="section-title">Advanced</h2><div class="group">' +
       '<div class="lrow"><span class="lbl" id="fast-l">Faster-reacting trend line</span>' + seg('fast', [['0', 'Off'], ['1', 'On']], S.fast ? '1' : '0') + '</div>' +
       '<div class="explain"><p>Adds a second, orange line to your chart alongside your main purple trend.</p>' +
@@ -1724,6 +1726,10 @@
     for (var i = 0; i < big.length; i++) if (t >= big[i][0]) return (Math.round(t / big[i][0] * 100) / 100) + big[i][1] + ' t';
     return Math.round(t).toLocaleString('en-GB') + ' t';
   }
+  // Share images spell tonnes out: "58.8 tonnes", "1 tonne", "1.2 million tonnes"
+  function spellTonnes(t) {
+    return t.replace(/(\d[\d,.]*)((?: million| billion| trillion| quadrillion)?) t(?![\w’'])/g, function (m, n, big) { return n + big + (n === '1' && !big ? ' tonne' : ' tonnes'); });
+  }
   function msName(n) { // "more than a humpback whale"
     return n.replace(/^(The|A|An|Every|All)\b/, function (m) { return m.toLowerCase(); }).replace(/^Biggest/, 'the biggest');
   }
@@ -1940,6 +1946,7 @@
       : u === 'body' ? 'Each session measured against my weight that day. ' + that
       : 'Every set’s weight × reps, added up over ' + nS + '.';
     if (sc.prev && sc.prev.total) { var pd = (tot * 1000 - sc.prev.total) / sc.prev.total * 100; say += ' ' + (pd >= 0 ? 'Up ' : 'Down ') + Math.abs(Math.round(pd)) + '% on ' + (sc.win === 'custom' ? 'the days before' : 'the same point last ' + sc.R[4]) + '.'; }
+    say = spellTonnes(say);
     x.fillStyle = v('--soft') || v('--muted'); x.font = '500 34px ' + F; var sy = wy + 72; linesDown(x, say, P, sy, W - 2 * P, 46);
     // how it built up: running total by session, in the same unit
     var run = 0, runB = 0, pts = ws.map(function (w) { var k = kgOf(w) / 1000; run += k; var b = bwOn(w.date) || me; if (b) runB += k * 1000 / b; return { n: dn(w.date), v: u === 'body' ? runB : inUnit(run, u, st) }; });
@@ -2979,6 +2986,71 @@
     h += '<button type="button" class="btn logbtn" data-act="logSet">Log ' + (n >= planned ? 'extra ' : '') + 'set ' + (n + 1) + '</button></section>';
     return h;
   }
+
+  // ---------------------------------------------------------------------------------------------
+  // Backups. S.backup = { at, ws, wi }: when the last full backup was saved, and how many workouts
+  // and weigh-ins it held, so we can say what isn't saved anywhere else yet.
+  // ---------------------------------------------------------------------------------------------
+  function backupState() {
+    var b = S.backup, nw = hasWorkouts() ? training().workouts.length : 0, nwi = S.weights.length;
+    if (!b) return { never: true, sess: nw, wi: nwi, due: nw + nwi > 0 };
+    var days = dn(todayISO()) - dn(b.at.slice(0, 10)), sess = Math.max(0, nw - b.ws), wi = Math.max(0, nwi - b.wi);
+    return { at: b.at, days: days, sess: sess, wi: wi, due: (days >= 14 || sess >= 5) && sess + wi > 0 };
+  }
+  function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many || one + 's'); }
+  function agoWords(d) { return d < 14 ? plural(d, 'day') : d < 60 ? plural(Math.round(d / 7), 'week') : plural(Math.round(d / 30.4), 'month'); }
+  function lastBackupLine(b) {
+    if (b.never) return 'No backup yet';
+    var when = b.days === 0 ? 'today at ' + hm(b.at) : b.days === 1 ? 'yesterday' : fmtDay(b.at.slice(0, 10));
+    var since = b.sess ? plural(b.sess, 'session') + ' ago' : b.wi ? plural(b.wi, 'weigh-in') + ' ago' : 'nothing new since';
+    return 'Last backup ' + when + ' · ' + since;
+  }
+  function unsavedLine(b) {
+    var parts = []; if (b.sess) parts.push(plural(b.sess, 'session')); if (b.wi) parts.push(plural(b.wi, 'weigh-in'));
+    return parts.join(' and ') + (b.sess + b.wi === 1 ? ' isn’t' : ' aren’t') + ' saved anywhere else yet.';
+  }
+  // Save a file: the share sheet where the phone offers it (Save to Files, iCloud Drive, Google Drive, AirDrop),
+  // otherwise an ordinary download. done() runs only once the file has really gone somewhere.
+  function saveFile(name, text, done) {
+    var blob = new Blob([text], { type: 'application/json' }), file = null;
+    try { file = new File([blob], name, { type: 'application/json' }); } catch (e) {}
+    if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+      navigator.share({ files: [file], title: name }).then(function () { if (done) done(); }).catch(function () {});
+      return;
+    }
+    var url = URL.createObjectURL(blob), a = document.createElement('a');
+    a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+    if (done) done();
+  }
+  function backupAll(after) {
+    var nw = hasWorkouts() ? training().workouts.length : 0, nwi = S.weights.length;
+    saveFile('terrapin-backup-' + todayISO() + '.json', JSON.stringify(S, null, 2), function () {
+      S.backup = { at: new Date().toISOString(), ws: nw, wi: nwi }; save(); if (after) after(); render(); if (!after) toast('Backed up', 'ok');
+    });
+  }
+  // One session on its own, in the workout-import format: it merges in and skips duplicates
+  function sessionFile(w) {
+    var EX = exMap(), used = {};
+    w.entries.forEach(function (e) { used[e.ex] = EX[e.ex]; });
+    return JSON.stringify({ format: 'terrapin-gym', v: 1, exercises: Object.keys(used).map(function (k) { return used[k]; }).filter(Boolean), workouts: [w] }, null, 2);
+  }
+  function backupCard(w) {
+    var b = backupState();
+    if (S.ui.bkJust === w.id && S.backup) return '<section class="card bk ok"><span class="bk-ic">' + I.check + '</span><span class="t"><b>Backed up at ' + hm(S.backup.at) + '</b><span>Everything, including ' + esc(w.label) + '.</span></span></section>';
+    var title = 'Back up your training', body = 'Your workouts are saved on this phone only. Keep a copy somewhere safe, like iCloud Drive or Google Drive.';
+    if (b.due && !b.never) {
+      title = b.days >= 14 ? 'It’s been ' + agoWords(b.days) + ' since your last backup' : plural(b.sess, 'session') + ' since your last backup';
+      body = unsavedLine(b);
+    } else if (b.never && b.sess > 1) body = 'Your ' + plural(b.sess, 'workout') + (b.wi ? ' and ' + plural(b.wi, 'weigh-in') : '') + ' are saved on this phone only. Keep a copy somewhere safe, like iCloud Drive or Google Drive.';
+    return '<section class="card bk' + (b.due ? ' due' : '') + '"><h2 class="section-title">' + esc(title) + '</h2><p class="bk-body">' + esc(body) + '</p>' +
+      '<p class="bk-when">' + esc(lastBackupLine(b)) + '</p>' +
+      '<div class="bk-btns"><button type="button" class="tintbtn" data-act="backupAll" data-id="' + esc(w.id) + '">Back up everything</button>' +
+      '<button type="button" class="textbtn" data-act="backupSess" data-id="' + esc(w.id) + '">Just this session</button></div></section>';
+  }
+  function backupNudge() {
+    var b = backupState(); if (!b.due || (b.never && b.wi + b.sess < 5)) return '';
+    return '<div class="bk-nudge"><span class="t">' + (b.never ? 'No backup yet. ' : 'Last backup ' + agoWords(b.days) + ' ago. ') + '<span class="soft">' + esc(unsavedLine(b)) + '</span></span><button type="button" class="tintbtn" data-act="backupAll">Back up</button></div>';
+  }
   function viewDone(w, st) {
     var EX = exMap(), kg = sessKg(w, EX), prs = st.pr[w.id] || {}, nPr = Object.keys(prs).length;
     var prev = st.ws.filter(function (x) { return x.workout === w.workout && x.id !== w.id && !x.partial && x.date <= w.date; }).pop();
@@ -3008,7 +3080,7 @@
       pas.map(function (q) { return '<div><span class="ic ok">' + I.check + '</span><span class="t"><b>' + esc(st.EX[q.ex].name) + ' passed ' + esc(msName(msShort(q.m[0]))) + '</b><span>' + KW[q.key] + ' · ' + fmtMass(q.m[2]) + '</span></span></div>'; }).join('') + '</div></section>';
     h += sessionStair(w, st);
     h += '<section class="card"><div class="mhead"><h2 class="section-title">How it felt</h2><span class="hint">optional</span></div><textarea class="setnote" data-change="sessNote" data-id="' + esc(w.id) + '" rows="3" placeholder="A note for the whole session">' + esc(w.note || '') + '</textarea></section>' +
-      shareRow(w) + '<button type="button" class="btn" data-act="doneOk">Done</button>';
+      shareRow(w) + backupCard(w) + '<button type="button" class="btn" data-act="doneOk">Done</button>';
     var rv = training().reveal;
     if (rv && rv.wid === w.id && got[rv.i]) h += revealCard(got, rv.i);
     return h;
@@ -3111,7 +3183,7 @@
       sheet('Session as text', '<pre class="ptext">' + esc(t) + '</pre><p class="hint">' + t.length.toLocaleString('en-GB') + ' characters. Plain text, so it pastes cleanly into Claude, Notes or WhatsApp.</p>',
         navigator.share ? { ok: 'Copy', onOk: function () { copyText(t); }, alt: 'Share…', altPlain: true, onAlt: function () { shareText(t); } } : { ok: 'Copy', onOk: function () { copyText(t); } });
     },
-    doneOk: function () { training().justDone = null; training().reveal = null; save(); render(); window.scrollTo(0, 0); },
+    doneOk: function () { S.ui.bkJust = null; training().justDone = null; training().reveal = null; save(); render(); window.scrollTo(0, 0); },
     revealNext: function () { var T = training(), rv = T.reveal; if (!rv) return; rv.i++; var w = T.workouts.filter(function (x) { return x.id === rv.wid; })[0]; if (!w || rv.i >= sessionUnlocks(w, gymStats()).length) T.reveal = null; save(); render(); },
     revealClose: function () { training().reveal = null; save(); render(); },
     bestWin: function (el) { S.ui.bestWin = el.dataset.v; save(); render(); var b = document.querySelector('[data-act=bestWin][data-v="' + el.dataset.v + '"]'); if (b) b.focus({ preventScroll: true }); },
@@ -3139,7 +3211,7 @@
       var sp = function (w) { var r = bestsRange(w); return fmtShort(r[0]) + ' – ' + fmtShort(r[1]); };
       var f0 = S.ui.scopeFrom || addDays(t, -13), t0 = S.ui.scopeTo || t;
       sheet('Period', '<div class="picklist">' + row('week', 'This week', sp('week')) + row('month', 'This month', sp('month')) + row('year', 'This year', sp('year')) + row('all', 'All time', '') +
-        '<span class="pickhd">Custom dates</span><div class="daterow"><label><span class="lab">From</span><input id="sc-from" class="text" type="date" value="' + f0 + '" max="' + t + '"></label><label><span class="lab">To</span><input id="sc-to" class="text" type="date" value="' + t0 + '" max="' + t + '"></label></div>' +
+        '<span class="pickhd">Custom dates</span><div class="daterow"><label><span class="lbl">From</span><input id="sc-from" class="date" type="date" value="' + f0 + '" max="' + t + '"></label><label><span class="lbl">To</span><input id="sc-to" class="date" type="date" value="' + t0 + '" max="' + t + '"></label></div>' +
         '<button type="button" class="btn secondary" data-pick="custom">Show these dates</button></div>', { list: true, onPick: function (id) {
         var y = window.scrollY;
         if (id === 'custom') { var a = document.getElementById('sc-from').value, b = document.getElementById('sc-to').value; if (!a || !b) return; if (a > b) { var tmp = a; a = b; b = tmp; } S.ui.scopeFrom = a; S.ui.scopeTo = b; }
@@ -3227,11 +3299,11 @@
       S.weights = S.weights.filter(function (w) { return w.d !== el.dataset.d; }); save(); render();
     },
     showAll: function () { S.ui.showAll = true; render(); },
-    export: function () {
-      var blob = new Blob([JSON.stringify(S, null, 2)], { type: 'application/json' });
-      var url = URL.createObjectURL(blob), a = document.createElement('a');
-      a.href = url; a.download = 'terrapin-backup-' + todayISO() + '.json';
-      document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+    export: function () { backupAll(); },
+    backupAll: function (el) { var id = el && el.dataset.id; backupAll(id ? function () { S.ui.bkJust = id; } : null); },
+    backupSess: function (el) {
+      var w = training().workouts.filter(function (x) { return x.id === el.dataset.id; })[0]; if (!w) return;
+      saveFile('terrapin-session-' + w.date + '-' + String(w.label).replace(/[^\w-]+/g, '') + '.json', sessionFile(w), function () { toast('Session saved', 'ok'); });
     },
     share: function () { shareImage(); },
     reset: function () {
@@ -3277,10 +3349,11 @@
     else if (k === 'sessNote') { var sw = training().workouts.filter(function (x) { return x.id === el.dataset.id; })[0]; if (sw) { if (el.value.trim()) sw.note = el.value.trim(); else delete sw.note; save(); } }
     else if (k === 'gymImport' && el.files[0]) { readGymFile(el.files[0]); el.value = ''; }
     else if (k === 'import' && el.files[0]) {
-      var fr = new FileReader();
+      var fname = el.files[0].name, fr = new FileReader();
       fr.onload = function () {
         try {
           var s = JSON.parse(fr.result);
+          if (s && !(Array.isArray(s.weights) && s.profile) && parseGymFile(s)) { var gi = planImport(parseGymFile(s)); if (!gi.add.length && !gi.upgrade.length) toast(gi.dup ? 'Nothing new: that session is already here' : 'Couldn’t read the workouts in that file', gi.dup ? '' : 'err'); else importSheet(gi, fname); return; }
           if (!s || !Array.isArray(s.weights) || !s.profile) throw new Error('bad');
           var nw = s.training && s.training.workouts ? s.training.workouts.length : 0;
           if (S.profile && !confirm('Replace your weigh-ins and settings with this backup (' + s.weights.length + ' weigh-ins' + (nw ? ', ' + nw + ' workouts' : '') + ')?' + (hasWorkouts() ? ' Workouts are added to the ones already here.' : ''))) return;
