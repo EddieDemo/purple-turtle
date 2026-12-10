@@ -3,8 +3,13 @@
 (function () {
   'use strict';
 
-  var KEY = 'purpleturtle.v1'; // kept from the app's old name so existing weigh-ins carry over
-  var VERSION = '2.46';
+  // The beta copy (eddiedemo.github.io/terrapin-beta) keeps its own data: every GitHub Pages site shares one
+  // browser storage, so the beta must never read or write the real app's. It starts from a copy of it.
+  var LIVE_KEY = 'purpleturtle.v1'; // kept from the app's old name so existing weigh-ins carry over
+  var IS_BETA = /\/terrapin-beta\//.test(location.pathname);
+  var KEY = IS_BETA ? 'purpleturtle.beta.v1' : LIVE_KEY;
+  var VERSION = '2.52';
+  if (IS_BETA) { try { if (!localStorage.getItem(KEY) && localStorage.getItem(LIVE_KEY)) { localStorage.setItem(KEY, localStorage.getItem(LIVE_KEY)); localStorage.setItem(KEY + '.copied', new Date().toISOString()); } } catch (e) {} }
   var LB = 0.45359237;          // kg per lb
   var KCAL_PER_KG = 7700;       // approx. energy in 1 kg of body-weight change
   var ALPHA = 0.1;
@@ -26,6 +31,7 @@
         s.ui = Object.assign(d.ui, s.ui || {});
         // 2.36: the old Your bests period now scopes the whole Trophies tab, so start everyone on All time once
         if (!s.ui.scope236) { s.ui.bestWin = 'all'; s.ui.scope236 = 1; }
+        s.ui.bestEx = null; s.ui.bestWin = 'all'; // Trophies filters last one visit, so you never come back to a filter you forgot
         if (s.training && planIds(s.training)) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} }
         s.theme = s.theme || 'auto';
         s.tone = s.tone || 'calm';
@@ -266,7 +272,7 @@
   // A simple bottom sheet: an explanation ("Got it"), or a question with opts.ok / opts.onOk and a Cancel
   function sheet(title, html, opts) {
     var back = document.createElement('div'); back.className = 'sheet-back';
-    var btns = opts && opts.list ? '<button type="button" class="btn secondary" data-close>' + esc(opts.closeLabel || 'Cancel') + '</button>' : opts ? '<div class="sheet-btns"><button type="button" class="btn" data-ok>' + esc(opts.ok) + '</button>' + (opts.alt ? '<button type="button" class="btn secondary' + (opts.altPlain ? '' : ' danger') + '" data-alt>' + esc(opts.alt) + '</button>' : '') + '<button type="button" class="btn secondary" data-close>Cancel</button></div>'
+    var btns = opts && opts.list ? '<button type="button" class="btn secondary" data-close>' + esc(opts.closeLabel || 'Cancel') + '</button>' : opts ? '<div class="sheet-btns"><button type="button" class="btn' + (opts.danger ? ' btn-danger' : '') + '" data-ok>' + esc(opts.ok) + '</button>' + (opts.alt ? '<button type="button" class="btn secondary' + (opts.altPlain ? '' : ' danger') + '" data-alt>' + esc(opts.alt) + '</button>' : '') + '<button type="button" class="btn secondary" data-close>Cancel</button></div>'
       : '<button type="button" class="btn secondary" data-close>Got it</button>';
     back.innerHTML = '<div class="sheet' + (opts ? ' ask' : '') + '" role="dialog" aria-modal="true" aria-label="' + esc(title) + '">' + (opts && opts.head ? opts.head : '<h2 class="sheet-title">' + esc(title) + '</h2>') + '<div class="sheet-body">' + html + '</div>' + btns + '</div>';
     function close() { back.classList.add('out'); setTimeout(function () { back.remove(); }, 200); }
@@ -282,6 +288,11 @@
     back.querySelector('.sheet').scrollTop = 0;
   }
   var toastT;
+  function toastUndo(m, undo) { // a toast you can take back for a few seconds
+    var t = document.getElementById('toast'); t.innerHTML = '<span>' + esc(m) + '</span><button type="button" class="toast-undo">Undo</button>'; t.className = 'toast has-act'; t.hidden = false;
+    t.querySelector('.toast-undo').onclick = function () { clearTimeout(toastT); t.hidden = true; undo(); };
+    clearTimeout(toastT); toastT = setTimeout(function () { t.hidden = true; }, 5000);
+  }
   function toast(m, kind) { var t = document.getElementById('toast'); t.textContent = m; t.className = 'toast' + (kind ? ' ' + kind : ''); t.hidden = false; clearTimeout(toastT); toastT = setTimeout(function () { t.hidden = true; }, 2400); }
   function validKg(kg) { return kg != null && kg >= 25 && kg <= 320; }
   function upsert(iso, kg) {
@@ -314,6 +325,7 @@
   // ---------------------------------------------------------------------------------------------
   var UNDO_KEY = KEY + '.undo';
   function snapshot(label) { try { localStorage.setItem(UNDO_KEY, JSON.stringify({ at: new Date().toISOString(), label: label, data: S })); } catch (e) {} }
+  var WIPE_LABEL = 'deleting everything';
   function undoInfo() { try { var u = JSON.parse(localStorage.getItem(UNDO_KEY) || 'null'); return u && Date.now() - new Date(u.at) < 7 * 864e5 ? u : null; } catch (e) { return null; } }
   function backupLabel(fname, s) {
     var m = /(\d{4}-\d{2}-\d{2})/.exec(fname || ''); if (m) return fmtShort(m[1]) + ' backup';
@@ -331,7 +343,19 @@
     return { wAdd: wAdd, wDiff: wDiff, gi: gi, plans: plans, units: units, nS: nS, any: wAdd.length || nS || plans.length || units.length };
   }
   function listAnd(a) { return a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]; }
-  function restoreSheet(s, fname) {
+  // A full backup you've just imported is itself a backup: what's in it is already safe
+  function fileBackup(s, file) {
+    var at = s.savedAt, m = /(\d{4}-\d{2}-\d{2})/.exec(file && file.name || '');
+    if (!at && file && file.lastModified) at = new Date(file.lastModified).toISOString();
+    if (!at && m) at = m[1] + 'T12:00:00.000Z';
+    return at ? { at: at, ws: s.training && s.training.workouts ? s.training.workouts.length : 0, wi: (s.weights || []).length } : null;
+  }
+  function markImported(rec, addedS, addedW) { // after a merge: the newer of the two backups counts
+    if (!rec) return;
+    if (!S.backup || rec.at > S.backup.at) S.backup = rec;
+    else { S.backup.ws += addedS || 0; S.backup.wi += addedW || 0; }
+  }
+  function restoreSheet(s, fname, rec) {
     var lab = backupLabel(fname, s), R = restorePlan(s), parts = [];
     if (R.nS) parts.push(plural(R.nS, 'session')); if (R.wAdd.length) parts.push(plural(R.wAdd.length, 'weigh-in')); if (R.plans.length) parts.push(plural(R.plans.length, 'plan')); if (R.units.length) parts.push(plural(R.units.length, 'custom unit'));
     var h = '<span class="chip">' + esc(fname || 'backup') + '</span>' +
@@ -345,11 +369,12 @@
       if (R.gi) applyImport(R.gi);
       if (R.plans.length) { var T = training(); R.plans.forEach(function (p) { var c = JSON.parse(JSON.stringify(p)); if (!T.plan) T.plan = c; else T.shelf.push(c); }); planIds(T); }
       R.units.forEach(function (u) { myUnits().push(u); });
+      markImported(rec, R.nS, R.wAdd.length);
       save(); gymOpen = null; go(chooseScreen()); toast('Restored · ' + (parts.length ? listAnd(parts) : 'nothing new') + ' added', 'ok');
     };
     var replace = function () { // the rare case: make this phone match an old backup exactly
       sheet('Replace everything?', '<p class="rs-line">This phone will match the ' + esc(lab) + ' exactly. Anything logged since that backup is removed.</p><p class="hint rs-undo">You can undo this from Settings for a week.</p>',
-        { ok: 'Replace everything', onOk: function () { snapshot(lab + ', replaced'); localStorage.setItem(KEY, JSON.stringify(s)); S = load(); form = null; gymOpen = null; applyTheme(); go(chooseScreen()); toast('Replaced with the ' + lab, 'ok'); } });
+        { ok: 'Replace everything', onOk: function () { snapshot(lab + ', replaced'); localStorage.setItem(KEY, JSON.stringify(s)); S = load(); if (rec) { S.backup = rec; save(); } form = null; gymOpen = null; applyTheme(); go(chooseScreen()); toast('Replaced with the ' + lab, 'ok'); } });
     };
     if (R.any) sheet('Restore from ' + lab, h + '<button type="button" class="linkbtn rs-rep" data-pick="replace">Replace everything instead</button>', { ok: 'Restore', onOk: apply, onPick: replace });
     else sheet('Restore from ' + lab, h + '<button type="button" class="linkbtn rs-rep" data-pick="replace">Replace everything instead</button>', { list: true, closeLabel: 'Close', onPick: replace });
@@ -371,7 +396,7 @@
   }
   function viewSetup() {
     var f = form;
-    var h = '<div class="intro">' + turtle(18) +
+    var h = (undoInfo() && undoInfo().label === WIPE_LABEL ? '<div class="wipe-back"><span><b>Deleted everything by mistake?</b><span class="hint">You can put it back until ' + fmtShort(isoOf(dn(undoInfo().at.slice(0, 10)) + 7)) + '.</span></span><button type="button" class="tintbtn" data-act="undoRestore">Put it back</button></div>' : '') + '<div class="intro">' + turtle(18) +
       '<h1 class="h-head">Let’s get you set up</h1>' +
       '<p class="hint lead">Takes 20 seconds. Everything stays on this phone.</p></div>';
     h += '<div class="form">';
@@ -473,7 +498,7 @@
     var sw = '';
     if (S.gym) sw = S.ui.section === 'gym' ? '<button type="button" class="iconbtn" data-act="section" data-v="weight" aria-label="Weight">' + I.scale + '</button>'
       : '<button type="button" class="iconbtn" data-act="section" data-v="gym" aria-label="Gym">' + I.dumbbell + '</button>';
-    return '<header class="head"><h1 class="brand appmark"><img src="icon-192.png" alt="" class="appicon" width="44" height="44">Terrapin</h1>' +
+    return '<header class="head"><h1 class="brand appmark"><img src="icon-192.png" alt="" class="appicon" width="44" height="44">Terrapin' + (IS_BETA ? '<span class="betatag">Beta ' + VERSION + '</span>' : '') + '</h1>' +
       '<div class="head-btns">' + sw + '<button type="button" class="iconbtn" data-act="settings" aria-label="Settings">' + I.gear + '</button></div></header>' + a2hsBanner();
   }
   function viewHome() {
@@ -1460,12 +1485,15 @@
     }
     h += '</section>';
 
+    if (IS_BETA) { var cp = localStorage.getItem(KEY + '.copied');
+      h += '<section class="card betacard"><h2 class="section-title">Beta ' + VERSION + '</h2><p class="hint">This is the test copy. It uses its own copy of your data' + (cp ? ', taken ' + (cp.slice(0, 10) === todayISO() ? 'today' : fmtShort(cp.slice(0, 10))) + ' at ' + hm(cp) : '') + '. Nothing you do here changes the real Terrapin.</p>' +
+        '<button type="button" class="btn secondary" data-act="betaRecopy">Copy my real data in again</button></section>'; }
     h += '<section class="card"><h2 class="section-title">Share &amp; back up</h2><div class="group"><div class="stack">' +
       '<button type="button" class="btn secondary" data-act="share">Share my chart as an image</button>' +
       '<button type="button" class="btn secondary" data-act="export">Back up everything</button>' +
       '<label class="btn secondary filebtn">Restore from a backup<input type="file" accept="application/json,.json" data-change="import" class="hidden"></label></div>' +
       '<p class="bk-when' + (backupState().due ? ' due' : '') + '">' + esc(lastBackupLine(backupState())) + '</p>' +
-      (undoInfo() ? '<div class="undo-row"><span><b>Undo last restore</b><span class="hint">' + esc(undoInfo().label.charAt(0).toUpperCase() + undoInfo().label.slice(1)) + ', ' + (undoInfo().at.slice(0, 10) === todayISO() ? 'today' : fmtShort(undoInfo().at.slice(0, 10))) + ' at ' + hm(undoInfo().at) + '</span></span><button type="button" class="tintbtn" data-act="undoRestore">Undo</button></div>' : '') +
+      (undoInfo() ? '<div class="undo-row"><span><b>' + (undoInfo().label === WIPE_LABEL ? 'Undo delete everything' : 'Undo last restore') + '</b><span class="hint">' + esc(undoInfo().label.charAt(0).toUpperCase() + undoInfo().label.slice(1)) + ', ' + (undoInfo().at.slice(0, 10) === todayISO() ? 'today' : fmtShort(undoInfo().at.slice(0, 10))) + ' at ' + hm(undoInfo().at) + '</span></span><button type="button" class="tintbtn" data-act="undoRestore">Undo</button></div>' : '') +
       (S.ui.persistAsked ? '<p class="hint st-line">' + (S.ui.persisted ? '✓ Storage protected: this browser won’t clear Terrapin to free up space.' : 'This browser may clear storage when space runs low, so keep backing up.') + '</p>' : '') +
       '<p class="hint">Your weigh-ins' + (hasWorkouts() ? ' and workouts' : '') + ' live only on this phone, in this browser. Back up now and then (to iCloud or Google Drive, say) so a new phone doesn’t mean starting again. Restoring takes full backups and single-session files.</p></div></section>';
     h += '<section class="card"><h2 class="section-title">Advanced</h2><div class="group">' +
@@ -2012,7 +2040,7 @@
     cv.toBlob(function (blob) {
       if (!blob) { toast('Couldn’t make the image', 'err'); return; }
       var file = new File([blob], name, { type: 'image/png' });
-      if (navigator.canShare && navigator.canShare({ files: [file] })) navigator.share({ files: [file], title: title }).catch(function () {});
+      if (navigator.canShare && navigator.canShare({ files: [file] })) navigator.share({ files: [file] }).catch(function () {});
       else { var url = URL.createObjectURL(blob), a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(url); }, 4000); }
     }, 'image/png');
   }
@@ -2333,15 +2361,68 @@
     var more = S.ui.liftAll ? 0 : Math.max(0, rows.length - 6); if (more) rows = rows.slice(0, 6);
     if (rows.length) h += '<section class="card"><div class="mhead"><h2 class="section-title">By exercise</h2><span class="hint">heaviest rep</span></div><div class="lifted">' + rows.map(function (r) {
       var nm = r.nx && st.unlock[r.nx.m[0]] ? esc(r.nx.m[0]) : r.nx ? '???' : '';
-      return '<button type="button" class="lrow2" data-act="bestExPick" data-v="' + esc(r.id) + '"><span class="ln"><b>' + esc(st.EX[r.id].name) + '</b><span class="hint">' + r.n + ' unlocked' + (r.nx ? ' · next ' + nm + ' at ' + fmtMass(r.nx.m[2]) : '') + '</span><span class="hint">' + (r.nx ? liftGap(st, r.id, r.nx.m[2] * 1000) : 'Best ' + kgTxt(r.best) + ' · everything unlocked') + '</span></span></button>';
+      return '<button type="button" class="lrow2" data-act="bestExPick" data-v="' + esc(r.id) + '"><span class="ln"><b>' + esc(st.EX[r.id].name) + '</b><span class="hint">' + r.n + ' unlocked' + (r.nx ? ' · next ' + nm + ' at ' + fmtMass(r.nx.m[2]) : '') + '</span><span class="hint">' + (r.nx ? liftGap(st, r.id, r.nx.m[2] * 1000) : 'Best ' + kgTxt(r.best) + ' · everything unlocked') + '</span></span>' + I.fwd + '</button>';
     }).join('') + '</div>' + (more || S.ui.liftAll ? '<button type="button" class="linkbtn" data-act="liftAll">' + (more ? 'Show ' + more + ' more' : 'Show fewer') + '</button>' : '') + '<p class="hint">Tap an exercise to see its whole ladder.</p></section>';
     return h;
+  }
+  function achSummary(st) {
+    var mc = msCounts(st), sc = scope(st), exf = sc.exf, x = exf && st.EX[exf], newest = function (L) { return L.reduce(function (b, q) { return !b || q.d > b.d || (q.d === b.d && q.kg > b.kg) ? q : b; }, null); };
+    var inR = function (d) { return sc.win !== 'all' && d >= sc.R[0] && d <= sc.R[1]; }, fresh = 0;
+    var row = function (tab, ic, name, count, last, next, bar) {
+      return '<button type="button" class="ach-row" data-act="openMsTab" data-v="' + tab + '"><span class="ach-ic">' + ic + '</span><span class="ach-t"><span class="ach-top"><b>' + name + '</b><span class="hint num">' + count + '</span></span>' +
+        (last ? '<span class="ach-l"><span class="k">Latest</span><span class="v">' + last + '</span></span>' : '') + (next ? (/^<note>/.test(next) ? '<span class="hint ach-note">' + next.slice(6) + '</span>' : '<span class="ach-l"><span class="k">Next</span><span class="v">' + next + '</span></span>') : '') + (bar != null ? '<span class="mbar"><i style="width:' + (bar * 100).toFixed(1) + '%"></i></span>' : '') + '</span>' + I.fwd + '</button>';
+    };
+    // Lifts: one real rep at the object's weight
+    var lifts = MILESTONES.filter(function (m) { return m[1] === 'Rep'; }), lr;
+    if (x && x.hold === 'body') lr = row('Rep', I.barbell, 'Lifts', '', '', '<note>Bodyweight moves don’t count here');
+    else {
+      var got = [];
+      if (exf) { var G = (st.lift[exf] || { got: {} }).got; Object.keys(G).forEach(function (n) { got.push({ n: n, d: G[n].w.date, kg: G[n].kg, ex: exf }); }); }
+      else Object.keys(st.unlockBy).forEach(function (n) { var u = st.unlockBy[n]; if (lifts.some(function (m) { return m[0] === n; })) got.push({ n: n, d: u.w.date, kg: u.kg, ex: u.ex }); });
+      got.forEach(function (q) { if (inR(q.d)) fresh++; });
+      var L = newest(got), nm = lifts.filter(function (m) { return !got.some(function (q) { return q.n === m[0]; }); })[0], close = null;
+      if (nm) (exf ? [exf] : Object.keys(st.lift)).forEach(function (id) { var b = st.lift[id] && st.lift[id].best; if (b && (!close || b > st.lift[close].best)) close = id; });
+      lr = row('Rep', I.barbell, 'Lifts', got.length + ' of ' + lifts.length,
+        L ? '<b>' + esc(L.n) + '</b> · ' + (exf ? '' : esc(st.EX[L.ex].name.toLowerCase()) + ' ') + numFmt(L.kg) + ' kg, ' + fmtShort(L.d) : '',
+        nm ? '<b class="mys">???</b> at ' + fmtMass(nm[2]) + (close ? ' · <b class="num">' + kgTxt(Math.max(0, nm[2] * 1000 - st.lift[close].best)) + ' to go</b>' + (exf ? '' : ' on ' + esc(st.EX[close].name.toLowerCase())) : '') : 'All unlocked');
+    }
+    // Total: everything lifted, added up
+    var tots = MILESTONES.filter(function (m) { return MS_TIERS.All.indexOf(m[1]) >= 0; }), TL = exf ? exLadder(st, exf) : null, total = exf ? TL.best.All : st.total, tg = [];
+    tots.forEach(function (m) { var d = exf ? TL.passed[m[0]] && TL.passed[m[0]].w.date : st.unlock[m[0]]; if (d) tg.push({ n: m[0], d: d, kg: m[2] }); });
+    tg.forEach(function (q) { if (inR(q.d)) fresh++; });
+    var T = newest(tg), tn = msTrack(MS_TIERS.All, total).next;
+    var tr = row('All', I.stack, 'Total', tg.length + ' of ' + tots.length, T ? '<b>' + esc(T.n) + '</b> · ' + fmtMass(T.kg) + ', ' + fmtShort(T.d) : '',
+      tn ? '<b class="mys">???</b> at ' + fmtMass(tn[2]) + ' · <b class="num">' + Math.floor(total / tn[2] * 100) + '%</b> · ' + fmtMass(tn[2] - total) + ' to go' : 'All unlocked', tn ? Math.max(0, Math.min(1, total / tn[2])) : null);
+    // Levels: bodyweight multiples, and strength levels when they're on
+    var bf = exf && bigOf(exf, x), bigs = exf ? (bf ? [bf] : []) : mc.bigs, vr = '';
+    if (mc.bigs.length) {
+      if (!bigs.length) vr = row('Body', I.medal, 'Levels', '', '', '<note>Only for squat, bench press and deadlift');
+      else {
+        var lg = [], of = 0, now = bwNow(), best = null;
+        bigs.forEach(function (b) {
+          of += BW_STEPS.length + (stdOn() ? 5 : 0);
+          var bm = st.bwMs[b]; if (bm) BW_STEPS.forEach(function (k, i) { var u = bm.unlock[k]; if (u) lg.push({ d: u.w.date, kg: i, t: bwStep(k) + ' bodyweight ' + BIG[b].toLowerCase() }); });
+          var Lv = st.lvl[b];
+          if (stdOn() && Lv) {
+            Object.keys(Lv.unlock).forEach(function (li) { lg.push({ d: Lv.unlock[li].w.date, kg: 10 + +li, t: LEVELS[li] + ' ' + BIG[b].toLowerCase() }); });
+            if (Lv.best && now) { var th = stdAt(b, now), cur = levelOf(Lv.best.e1, th); if (cur.i < 4 && (!best || cur.frac > best.frac)) best = { frac: cur.frac, t: LEVELS[cur.i + 1] + ' ' + BIG[b].toLowerCase(), gap: th[cur.i + 1] - Lv.best.e1 }; }
+          } else if (bm && bm.best) { var nk = BW_STEPS.filter(function (k) { return !bm.unlock[k]; })[0]; if (nk) { var gp = nk * bm.best.bw - bm.best.s.w; if (!best || gp < best.gap) best = { gap: gp, t: bwStep(nk) + ' bodyweight ' + BIG[b].toLowerCase(), raw: true }; } }
+        });
+        lg.forEach(function (q) { if (inR(q.d)) fresh++; });
+        var V = newest(lg);
+        vr = row('Body', I.medal, 'Levels', lg.length + ' of ' + of, V ? '<b>' + esc(V.t.charAt(0).toUpperCase() + V.t.slice(1)) + '</b>, ' + fmtShort(V.d) : '',
+          best ? '<b>' + esc(best.t.charAt(0).toUpperCase() + best.t.slice(1)) + '</b> · <b class="num">' + kgTxt(Math.max(0, best.gap)) + (best.raw ? '' : ' e1RM') + ' to go</b>' : 'All unlocked');
+      }
+    }
+    var h = '<section class="card achsum"><div class="mhead"><h2 class="section-title">Achievements</h2><span class="hint">' + (exf ? esc(sc.exName) + ' · ' : '') + 'all time</span></div>';
+    if (sc.win !== 'all') h += '<p class="hint ach-new">' + (fresh ? '<b>' + fresh + ' new</b> ' : 'Nothing new ') + esc(periodName(sc.win, sc.R, true)) + '</p>';
+    return h + lr + tr + vr + '</section>';
   }
   function viewMilestones(st, inline) {
     var ck = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>', lk = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="11" width="12" height="9" rx="2"/><path d="M9 11V8a3 3 0 0 1 6 0v3"/></svg>';
     var mc = msCounts(st);
-    var exf = inline && S.ui.bestEx && st.EX[S.ui.bestEx] ? S.ui.bestEx : null, L = exf ? exLadder(st, exf) : null, xn = exf ? st.EX[exf].name : '';
-    var h = inline ? '<div class="gsec mshead"><span>Achievements</span><span class="hint">All time' + (exf ? ' · ' + esc(xn) : '') + '</span></div><p class="hint page-note">' + mc.ach + ' of ' + MILESTONES.length + ' achievements' + (mc.lv ? ' · ' + mc.lv + ' levels' : '') + (exf ? ' with all your lifts. Showing how far your ' + esc(xn.toLowerCase()) + ' has got on the same lists.' : '.') + '</p>' : '<header class="head"><button type="button" class="iconbtn" data-act="closeSess" aria-label="Back">' + I.back + '</button><div class="head-titles grow"><span class="eyebrow">' + mc.ach + ' of ' + MILESTONES.length + ' unlocked</span><h1 class="brand">Achievements</h1></div></header>';
+    var exf = S.ui.bestEx && st.EX[S.ui.bestEx] ? S.ui.bestEx : null, L = exf ? exLadder(st, exf) : null, xn = exf ? st.EX[exf].name : '';
+    var h = inline ? '<div class="gsec mshead"><span>Achievements</span><span class="hint">All time' + (exf ? ' · ' + esc(xn) : '') + '</span></div><p class="hint page-note">' + mc.ach + ' of ' + MILESTONES.length + ' achievements' + (mc.lv ? ' · ' + mc.lv + ' levels' : '') + (exf ? ' with all your lifts. Showing how far your ' + esc(xn.toLowerCase()) + ' has got on the same lists.' : '.') + '</p>' : '<header class="head"><button type="button" class="iconbtn" data-act="closeSess" aria-label="Back">' + I.back + '</button><div class="head-titles grow"><span class="eyebrow">' + mc.ach + ' of ' + MILESTONES.length + ' unlocked</span><h1 class="brand">Achievements</h1></div></header>' + (exf ? '<div class="scopebar active"><span class="fchip">' + exPickBtn(st, exf) + fx('clearEx', 'exercise filter') + '</span></div>' : '');
     var groups = [['One rep', 'Rep', st.bestRep ? st.bestRep.kg / 1000 : 0, 'The heaviest thing you’ve lifted once.'], ['One set', 'Set', st.bestSet ? st.bestSet.kg / 1000 : 0, 'The weight × reps of your biggest single set.'], ['One session', 'Session', st.bestSess ? st.bestSess.kg / 1000 : 0, 'Everything you lifted in your biggest session.'], ['All-time total', 'All', st.total, 'Everything you’ve ever lifted' + (st.ws[0] ? ', since ' + fmtShort(st.ws[0].date) : '') + '.']];
     var tabs = [['Rep', 'Lifts'], ['All', 'Total']];
     if (mc.bigs.length) tabs.push(['Body', 'Levels']);
@@ -2493,11 +2574,14 @@
       w.entries.forEach(function (e) { if (exf && e.ex !== exf) return; var x = st.EX[e.ex]; if (!x) return; e.sets.forEach(function (q) { bodies += setKg(x, q, bodyFor(w.date)) / b; }); }); });
     return { win: win, exf: exf, R: R, r: r, prev: prev, total: r.total / 1000, bodies: win === 'all' && !exf ? st.bodies : bodies, whole: win === 'all' && !exf, exName: exf ? st.EX[exf].name : '', period: periodName(win, R) };
   }
+  function filtersOn() { return !!(S.ui.bestEx || (S.ui.bestWin && S.ui.bestWin !== 'all')); }
+  function fx(act, what) { return '<button type="button" class="fx" data-act="' + act + '" aria-label="Clear ' + what + '">' + I.x + '</button>'; }
   function scopeBar(st) {
-    var sc = scope(st);
-    return '<div class="scopebar"><button type="button" class="pick small' + (sc.exf ? ' on' : '') + '" data-act="bestEx" aria-label="Exercise: ' + esc(sc.exf ? sc.exName : 'all exercises') + '. Change"><span>' + esc(sc.exf ? sc.exName : 'All exercises') + '</span>' + I.down + '</button>' +
-      '<button type="button" class="pick small' + (sc.win !== 'all' ? ' on' : '') + '" data-act="scopeWin" aria-label="Period: ' + esc(sc.period) + '. Change"><span>' + esc(sc.win === 'all' ? 'All time' : sc.period.charAt(0).toUpperCase() + sc.period.slice(1)) + '</span>' + I.down + '</button></div>';
+    var sc = scope(st), on = sc.exf || sc.win !== 'all';
+    return '<div class="scopebar' + (on ? ' active' : '') + '">' + (sc.exf ? '<span class="fchip">' : '') + '<button type="button" class="pick small' + (sc.exf ? ' on' : '') + '" data-act="bestEx" aria-label="Exercise: ' + esc(sc.exf ? sc.exName : 'all exercises') + '. Change"><span>' + esc(sc.exf ? sc.exName : 'All exercises') + '</span>' + I.down + '</button>' + (sc.exf ? fx('clearEx', 'exercise filter') + '</span>' : '') +
+      (sc.win !== 'all' ? '<span class="fchip">' : '') + '<button type="button" class="pick small' + (sc.win !== 'all' ? ' on' : '') + '" data-act="scopeWin" aria-label="Period: ' + esc(sc.period) + '. Change"><span>' + esc(sc.win === 'all' ? 'All time' : sc.period.charAt(0).toUpperCase() + sc.period.slice(1)) + '</span>' + I.down + '</button>' + (sc.win !== 'all' ? fx('clearWin', 'period') + '</span>' : '') + '</div>';
   }
+  var SHOW_TOTAL_ROW = false; // the hero above already shows the total and how it compares
   function bestsCard(st) {
     var win = scopeWin();
     var exf = S.ui.bestEx && st.EX[S.ui.bestEx] ? S.ui.bestEx : null, R = bestsRange(win);
@@ -2513,12 +2597,12 @@
     if (r.ex) add(exf ? 'Most in one session' : 'Biggest exercise', r.ex.v, A.ex && A.ex.v, lensWhere(r.ex, 'ex', st));
     if (r.sess && !exf) add('Biggest session', r.sess.v, A.sess && A.sess.v, lensWhere(r.sess, 'sess', st));
     var p = R[2] ? lensOf(st, R[2], R[3], exf) : null, sameLbl = win === 'custom' ? 'The days before' : 'Same point last ' + R[4];
-    if (r.total) {
+    if (r.total && SHOW_TOTAL_ROW) {
       if (all || !p || !p.total) rows.push({ label: all ? 'All time' : 'Total', v: r.total, ref: null, where: plural(r.n, 'session') + ' · ' + r.sets + ' sets' + (p && !p.total ? ' · nothing in the ' + (win === 'custom' ? 'days before' : 'same stretch last ' + R[4]) : '') });
       else { var dl = r.total - p.total, pc = Math.round(Math.abs(dl) / p.total * 100);
         rows.push({ label: 'Total', v: r.total, ref: p.total, refLabel: sameLbl + ' ' + fmtMass(p.total / 1000), badge: dl > 0 ? '↑ ' + pc + '% on ' + (win === 'custom' ? 'the days before' : 'last ' + R[4]) : '', was: sameLbl.toLowerCase() + ' ' + fmtMass(p.total / 1000), where: plural(r.n, 'session') + ' · ' + r.sets + ' sets' }); }
     }
-    h += '<div class="recs">' + recsHTML(rows) + '</div>' + (all ? '' : '<p class="hint gnote">The line marks your best ever' + (p && p.total ? '; for the total, ' + sameLbl.toLowerCase() : '') + '.</p>');
+    h += '<div class="recs">' + recsHTML(rows) + '</div>' + (all ? '' : '<p class="hint gnote">The line marks your best ever.</p>');
     h += '<div class="counts"><div><span>Sessions</span><b class="num">' + r.n + '</b></div><div><span>Sets</span><b class="num">' + r.sets + '</b></div><div><span>Reps</span><b class="num">' + r.reps.toLocaleString('en-GB') + '</b></div><div><span>PRs</span><b class="num">' + r.prs + '</b></div></div>';
     return h + msLink(st) + '</section>';
   }
@@ -2670,8 +2754,8 @@
     var tab = ['train', 'lifts', 'trophies', 'history'].indexOf(S.ui.gymTab) >= 0 ? S.ui.gymTab : 'train';
     var h = homeHeader() + gymTabs(tab);
     if (tab === 'train') return h + (training().plan ? planLine() + startCard() : noPlanCard()) + (S.gymStd == null ? levelCard(st) : '') + lastSessCard(st, ws) + weekCard(st) + teaserLine(st); // the one-off men's / women's question shows here until answered
-    if (tab === 'lifts') return h + levelMini(st) + liftsList(st, ws);
-    if (tab === 'trophies') return h + scopeBar(st) + heroGym(st) + nextUpCard(st) + bestsCard(st) + viewMilestones(st, true);
+    if (tab === 'lifts') return h + workingCard(st, ws) + levelMini(st) + liftsList(st, ws);
+    if (tab === 'trophies') return h + scopeBar(st) + heroGym(st) + bestsCard(st) + achSummary(st);
     return h + historyList(st, ws, EX);
   }
   // The next milestone in a list and how far you are from the last one you passed (for the mystery bars)
@@ -2722,6 +2806,134 @@
       var nx = r.cur.i < 4 ? LEVELS[r.cur.i + 1] : null;
       h += '<button type="button" class="lvrow" data-act="openEx" data-id="' + esc(bigId(st, r.b)) + '"><span class="n">' + BIG[r.b] + '</span><span class="mbar"><i style="width:' + (r.cur.frac * 100).toFixed(1) + '%"></i></span><span class="hint num">' + (nx ? Math.round(r.cur.frac * 100) + '% to ' + nx : levelName(r.cur.i)) + '</span>' + I.fwd + '</button>';
     });
+    return h + '</section>';
+  }
+  // ----- Is it working? Weight trend and strength over the last 4 weeks, read together -----
+  var IW_DAYS = 28;
+  function iwData(st, ws) {
+    var today = dn(todayISO()), from = today - IW_DAYS, p = S.profile || {}, goal = p.goal || 'track';
+    var o = { from: from, today: today, goal: goal, pace: p.pace };
+    // weight: the same 4-week pace the weight screen shows (a line through your weigh-ins that one odd day can't tilt)
+    var m = S.weights.length ? model() : null, inW = S.weights.filter(function (w) { var n = dn(w.d); return n > from && n <= today; }).map(function (w) { return dn(w.d); }).sort(function (x, y) { return x - y; });
+    o.wDays = inW.length ? today - inW[0] : 0; o.wN = inW.length;
+    o.wReady = !!(m && m.kcal != null && o.wDays >= 21 && inW.length >= 8);
+    if (o.wReady) {
+      o.rate = m.ratePerDay * 7;
+      o.wPts = m.sr.filter(function (x) { return x.n > from; }).map(function (x) { return { v: x.t }; });
+      var dir = goal === 'lose' ? -1 : goal === 'gain' ? 1 : 0, x = o.rate * (dir || 1), FLAT = 0.07;
+      if (goal === 'maintain') o.W = Math.abs(o.rate) <= 0.1 ? 'on' : 'away';
+      else if (goal === 'track') o.W = Math.abs(o.rate) < FLAT ? 'flat' : o.rate > 0 ? 'up' : 'down';
+      else o.W = Math.abs(o.rate) < FLAT ? 'flat' : x < 0 ? 'away' : x > p.pace * 1.5 ? 'fast' : 'on';
+    }
+    // strength: each exercise you've done at least twice in the window, latest e1RM against the first
+    var sess = ws.filter(function (w) { var n = dn(w.date); return n > from && n <= today && !w.partial; });
+    o.sN = sess.length;
+    var lifts = [];
+    Object.keys(st.series).forEach(function (id) {
+      var x = st.EX[id]; if (!x || x.hold === 'body') return;
+      var pts = st.series[id].filter(function (q) { var n = dn(q.d); return n > from && n <= today && !q.w.partial; });
+      if (pts.length < 2 || pts[0].d === pts[pts.length - 1].d) return;
+      var a0 = pts[0], z = pts[pts.length - 1], ch = (z.v - a0.v) / a0.v;
+      lifts.push({ id: id, x: x, a: a0, z: z, ch: ch, n: pts.length, k: ch > 0.01 ? 'up' : ch < -0.01 ? 'down' : 'flat' });
+    });
+    lifts.sort(function (u, v) { return v.ch - u.ch; });
+    o.lifts = lifts;
+    o.sReady = sess.length >= 6 && lifts.length >= 3;
+    if (lifts.length) {
+      var cs = lifts.map(function (l) { return l.ch; }).sort(function (u, v) { return u - v; }), k = cs.length >> 1;
+      o.typ = cs.length % 2 ? cs[k] : (cs[k - 1] + cs[k]) / 2;
+      o.up = lifts.filter(function (l) { return l.k === 'up'; }).length; o.down = lifts.filter(function (l) { return l.k === 'down'; }).length;
+      o.S = o.typ >= 0.01 && o.up > o.down ? 'up' : o.typ <= -0.01 && o.down > o.up ? 'down' : 'flat';
+      // a strength line for the sparkline: the average change so far across these lifts, session by session
+      var base = {}, cur = {}, ids = lifts.map(function (l) { base[l.id] = l.a.v; cur[l.id] = 0; return l.id; });
+      o.sPts = sess.slice().sort(function (u, v) { return u.date < v.date ? -1 : 1; }).map(function (w) {
+        ids.forEach(function (id) { (st.series[id] || []).forEach(function (q) { if (q.w === w) cur[id] = q.v / base[id] - 1; }); });
+        return { v: ids.reduce(function (s2, id) { return s2 + cur[id]; }, 0) / ids.length };
+      });
+    }
+    o.ready = o.sReady && (o.wReady || !S.weights.length);
+    if (o.ready) o.v = iwVerdict(goal, o.wReady ? o.W : null, o.S);
+    return o;
+  }
+  // [tone, verdict, one line]. Tones: good, warn, neutral
+  function iwVerdict(goal, W, Sx) {
+    var T = {
+      gain: {
+        'on up': ['good', 'On track', 'Gaining slowly and getting stronger. This is what building muscle looks like.'],
+        'on flat': ['warn', 'Gaining, but your lifts have stalled', 'Your weight is going up at your pace; your strength isn’t keeping up yet.'],
+        'on down': ['warn', 'Gaining, but getting weaker', 'Your weight is going up while your lifts drop. Worth checking sleep and recovery.'],
+        'fast up': ['warn', 'Gaining faster than planned', 'You’re getting stronger, but gaining quicker than your pace. A slower pace keeps more of it lean.'],
+        'fast flat': ['warn', 'Gaining faster than you’re getting stronger', 'Likely more fat than you want. A slower pace keeps more of it lean.'],
+        'fast down': ['warn', 'Gaining faster than you’re getting stronger', 'Likely more fat than you want, and your lifts are dropping.'],
+        'flat up': ['neutral', 'Getting stronger without gaining', 'Good, but slow for building. Your weight has held still for 4 weeks.'],
+        'flat flat': ['neutral', 'Stalled', 'Weight and lifts both flat. Worth checking sleep, food or how you’re progressing.'],
+        'flat down': ['warn', 'Losing strength', 'Your lifts are dropping while your weight holds still.'],
+        'away up': ['neutral', 'Stronger, but losing weight', 'The lifts are going well, but a gain goal needs your weight going up.'],
+        'away flat': ['warn', 'Losing weight while aiming to gain', 'And your lifts are flat. Probably not eating enough to build.'],
+        'away down': ['warn', 'Losing weight and strength', 'Probably not eating enough to build.']
+      },
+      lose: {
+        'on up': ['good', 'On track', 'Losing at your pace and getting stronger.'],
+        'on flat': ['good', 'On track', 'Losing at your pace and keeping your strength. That’s the aim.'],
+        'on down': ['warn', 'Losing, but strength is slipping', 'You’re on pace, but your lifts are dropping. A slower pace can help keep them.'],
+        'fast up': ['warn', 'Losing faster than planned', 'Your lifts are holding up for now. A gentler pace is easier to keep up.'],
+        'fast flat': ['warn', 'Losing faster than planned', 'Your lifts are holding up for now. A gentler pace is easier to keep up.'],
+        'fast down': ['warn', 'Losing too fast: strength is slipping', 'A gentler pace can help you keep your strength.'],
+        'flat up': ['neutral', 'Getting stronger, weight steady', 'Good for strength, but slow for your weight goal.'],
+        'flat flat': ['neutral', 'Stalled', 'Weight and lifts both flat. Worth checking food, sleep or how you’re progressing.'],
+        'flat down': ['warn', 'Losing strength', 'Your lifts are dropping while your weight holds still.'],
+        'away up': ['warn', 'Gaining while aiming to lose', 'Your lifts are going up, though.'],
+        'away flat': ['warn', 'Gaining while aiming to lose', 'And your lifts are flat.'],
+        'away down': ['warn', 'Gaining weight and losing strength', 'Worth checking food, sleep and recovery.']
+      },
+      maintain: {
+        'on up': ['good', 'On track', 'Weight steady and getting stronger.'],
+        'on flat': ['good', 'Holding steady', 'Weight and lifts both steady.'],
+        'on down': ['warn', 'Steady weight, but strength slipping', 'Your lifts are dropping.'],
+        'away up': ['neutral', 'Stronger, but drifting', 'Your lifts are going up, but your weight is moving away from steady.'],
+        'away flat': ['warn', 'Drifting', 'Your weight is moving away from steady.'],
+        'away down': ['warn', 'Drifting and losing strength', 'Worth checking food, sleep and recovery.']
+      }
+    };
+    if (!W || goal === 'track' || !T[goal]) return Sx === 'up' ? ['good', 'Getting stronger', 'Most of your lifts are going up.'] : Sx === 'down' ? ['warn', 'Losing strength', 'Most of your lifts are dropping.'] : ['neutral', 'Lifts holding steady', 'Your lifts have stayed about the same.'];
+    return T[goal][W + ' ' + Sx];
+  }
+  function iwRate(r) { var u = units(), v = u === 'kg' ? r : toLb(r); return (Math.abs(v) < 0.005 ? '' : v > 0 ? '+' : '−') + Math.abs(v).toFixed(2) + ' ' + u + ' a week'; }
+  function iwPct(c) { var v = Math.round(c * 100); return (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v) + '%'; }
+  function iwSpark(pts, zero, minR) { // minR: the least change the line's height stands for, so a flat few weeks looks flat
+    if (!pts || pts.length < 2) return '';
+    var vs = pts.map(function (p) { return p.v; }), lo = Math.min.apply(null, vs.concat(zero ? [0] : [])), hi = Math.max.apply(null, vs.concat(zero ? [0] : [])), r = hi - lo;
+    if (r < minR) { lo -= (minR - r) / 2; r = minR; }
+    var X = function (i) { return (2 + i / (vs.length - 1) * 76).toFixed(1); }, Y = function (v) { return (25 - (v - lo) / r * 22).toFixed(1); };
+    var d = vs.map(function (v, i) { return (i ? 'L' : 'M') + X(i) + ' ' + Y(v); }).join('');
+    return '<svg class="spark iw-sp" viewBox="0 0 80 28" aria-hidden="true">' + (zero ? '<line x1="2" x2="78" y1="' + Y(0) + '" y2="' + Y(0) + '"/>' : '') + '<path d="' + d + '"/><circle cx="78" cy="' + Y(vs[vs.length - 1]) + '" r="2.5"/></svg>';
+  }
+  function workingCard(st, ws) {
+    var o = iwData(st, ws), p = S.profile || {};
+    var h = '<section class="card iw"><div class="mhead"><h2 class="section-title">Is it working?</h2><span class="hint">Last 4 weeks</span></div>';
+    if (!o.ready) {
+      var needW = S.weights.length && !o.wReady, needS = !o.sReady;
+      var days = Math.max(needW ? 21 - o.wDays : 0, needS ? Math.ceil((6 - o.sN) / 3 * 7) : 0, 1);
+      h += '<div class="iw-v"><b>Not enough to go on yet</b><p class="hint">Check back in about ' + (days <= 9 ? 'a week' : Math.round(days / 7) + ' weeks') + '. It needs 3 weeks of weigh-ins and 6 sessions to tell a real change from a good or bad day.</p></div>';
+      h += '<div class="iw-need"><span>Weigh-ins</span><span class="mbar"><i style="width:' + Math.min(100, o.wDays / 21 * 100).toFixed(1) + '%"></i></span><span class="hint num">' + (o.wReady ? 'Ready' : Math.min(o.wDays, 21) + ' of 21 days') + '</span>' +
+        '<span>Sessions</span><span class="mbar"><i style="width:' + Math.min(100, o.sN / 6 * 100).toFixed(1) + '%"></i></span><span class="hint num">' + (o.sReady ? 'Ready' : Math.min(o.sN, 6) + ' of 6') + '</span></div>';
+      return h + '</section>';
+    }
+    var v = o.v, open = !!S.ui.iwOpen;
+    h += '<div class="iw-v ' + v[0] + '"><b><i class="sd ' + (v[0] === 'good' ? 'in' : v[0] === 'warn' ? 'fast' : '') + '" aria-hidden="true"></i>' + v[1] + '</b><p>' + v[2] + '</p></div>';
+    if (o.wReady) {
+      var paceLine = o.goal === 'gain' || o.goal === 'lose' ? 'aim ' + (o.goal === 'gain' ? '+' : '−') + fmtPace(p.pace).replace('/wk', '') : o.goal === 'maintain' ? 'aiming to stay steady' : 'just tracking';
+      var wTag = { on: o.goal === 'maintain' ? 'steady' : 'on pace', fast: 'too fast', flat: 'flat', away: o.goal === 'maintain' ? 'drifting' : 'the wrong way', up: 'rising', down: 'falling' }[o.W];
+      h += '<button type="button" class="iw-row" data-act="section" data-v="weight"><span class="iw-l"><span class="hint">Weight trend</span><b class="num">' + iwRate(o.rate) + '</b><span class="hint"><span class="iw-tag ' + (o.W === 'on' ? 'in' : o.W === 'fast' || o.W === 'away' ? 'fast' : '') + '">' + wTag.charAt(0).toUpperCase() + wTag.slice(1) + '</span> · ' + paceLine + '</span></span>' + iwSpark(o.wPts, false, 1.5) + I.fwd + '</button>';
+    }
+    var fl = o.lifts.length - o.up - o.down, lab = o.lifts.length + ' lifts: ' + [[o.up, 'rising'], [fl, 'flat'], [o.down, 'falling']].filter(function (q) { return q[0]; }).map(function (q) { return q[0] + ' ' + q[1]; }).join(', ');
+    if (o.up === o.lifts.length || fl === o.lifts.length) lab = 'All ' + o.lifts.length + ' lifts ' + (o.up ? 'rising' : 'flat');
+    h += '<button type="button" class="iw-row" data-act="iwOpen" aria-expanded="' + open + '"><span class="iw-l"><span class="hint">Strength</span><b class="num">Typical lift ' + iwPct(o.typ) + '</b><span class="hint">' + lab + '</span></span>' + iwSpark(o.sPts, true, 0.12) + '<i class="cv' + (open ? ' open' : '') + '">' + I.fwd + '</i></button>';
+    if (open) {
+      h += '<div class="iw-lifts">' + o.lifts.map(function (l) {
+        return '<button type="button" class="iw-lift" data-act="openEx" data-id="' + esc(l.id) + '"><span class="n"><span class="nm">' + esc(l.x.name) + '</span><span class="hint num">' + f1(l.a.v) + ' → ' + f1(l.z.v) + ' kg' + (l.x.hold === 'pair' ? ' each,' : '') + ' e1RM</span></span><b class="num ' + l.k + '">' + iwPct(l.ch) + '</b>' + I.fwd + '</button>';
+      }).join('') + '<p class="hint">Estimated one-rep max, first time against latest time in the last 4 weeks. Bodyweight moves and anything done only once are left out.</p></div>';
+    }
     return h + '</section>';
   }
   function liftsList(st, ws) {
@@ -3249,7 +3461,7 @@
     var blob = new Blob([text], { type: 'application/json' }), file = null;
     try { file = new File([blob], name, { type: 'application/json' }); } catch (e) {}
     if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
-      navigator.share({ files: [file], title: name }).then(function () { if (done) done(); }).catch(function () {});
+      navigator.share({ files: [file] }).then(function () { if (done) done(); }).catch(function () {});
       return;
     }
     var url = URL.createObjectURL(blob), a = document.createElement('a');
@@ -3258,8 +3470,9 @@
   }
   function backupAll(after) {
     var nw = hasWorkouts() ? training().workouts.length : 0, nwi = S.weights.length;
-    saveFile('terrapin-backup-' + todayISO() + '.json', JSON.stringify(S, null, 2), function () {
-      S.backup = { at: new Date().toISOString(), ws: nw, wi: nwi }; save(); if (after) after(); render(); if (!after) toast('Backed up', 'ok');
+    var at = new Date().toISOString(), out = JSON.parse(JSON.stringify(S)); out.savedAt = at; delete out.backup;
+    saveFile('terrapin-backup-' + todayISO() + '.json', JSON.stringify(out, null, 2), function () {
+      S.backup = { at: at, ws: nw, wi: nwi }; save(); if (after) after(); render(); if (!after) toast('Backed up', 'ok');
     });
   }
   // One session on its own, in the workout-import format: it merges in and skips duplicates
@@ -3496,11 +3709,17 @@
     setGym: function () { captureSetup(); form.gym = !form.gym; render(); var b = document.querySelector('.optin'); if (b) b.focus({ preventScroll: true }); },
     startSess: function (el) { startSession(el.dataset.v); },
     plans: function () { go('plans'); },
+    betaRecopy: function () {
+      sheet('Copy your real data in again?', '<p class="rs-line">Replaces everything in this beta with a fresh copy of your real Terrapin data. Your real data isn’t changed.</p>', { ok: 'Copy it in', onOk: function () {
+        try { var live = localStorage.getItem(LIVE_KEY); if (!live) { toast('No real data found on this phone', 'err'); return; } localStorage.setItem(KEY, live); localStorage.setItem(KEY + '.copied', new Date().toISOString()); } catch (e) { toast('Couldn’t copy it', 'err'); return; }
+        S = load(); form = null; gymOpen = null; applyTheme(); go(chooseScreen()); toast('Fresh copy of your real data', 'ok'); } });
+    },
     undoRestore: function () {
       var u = undoInfo(); if (!u) return;
       var when = (u.at.slice(0, 10) === todayISO() ? 'today' : fmtShort(u.at.slice(0, 10))) + ' at ' + hm(u.at);
-      sheet('Undo last restore?', '<p class="rs-line">Puts everything back as it was just before the ' + esc(u.label) + ' (' + when + ').</p><p class="rs-line">Anything you’ve logged since then is undone too. You can undo the undo straight after.</p>',
-        { ok: 'Undo restore', onOk: function () { var back = u.data; snapshot('undo of the ' + u.label); localStorage.setItem(KEY, JSON.stringify(back)); S = load(); form = null; gymOpen = null; applyTheme(); go(chooseScreen()); toast('Put back as it was', 'ok'); } });
+      var wiped = u.label === WIPE_LABEL;
+      sheet(wiped ? 'Put your data back?' : 'Undo last restore?', '<p class="rs-line">Puts everything back as it was just before ' + (wiped ? 'you deleted it' : 'the ' + esc(u.label)) + ' (' + when + ').</p>' + (wiped && !S.profile ? '' : '<p class="rs-line">Anything you’ve logged since then is undone too. You can undo the undo straight after.</p>'),
+        { ok: wiped ? 'Put it back' : 'Undo restore', onOk: function () { var back = u.data; snapshot('undo of the ' + u.label); localStorage.setItem(KEY, JSON.stringify(back)); S = load(); form = null; gymOpen = null; applyTheme(); go(chooseScreen()); toast('Put back as it was', 'ok'); } });
     },
     a2hsHow: function () {
       var has = S.weights.length || hasWorkouts();
@@ -3534,6 +3753,8 @@
       sheet(known ? m[0] : 'Locked achievement', h, { list: true, closeLabel: 'Close', head: head, onPick: function (id) { S.ui.bestEx = id; S.ui.msTab = 'Rep'; save(); render(); var t = document.querySelector('.mtabs'); if (t) t.scrollIntoView({ block: 'start' }); } });
     },
     liftAll: function () { S.ui.liftAll = !S.ui.liftAll; save(); render(); },
+    clearEx: function () { S.ui.bestEx = null; save(); render(); },
+    clearWin: function () { S.ui.bestWin = 'all'; save(); render(); },
     bestExPick: function (el) { S.ui.bestEx = el.dataset.v; S.ui.msTab = 'Rep'; save(); render(); var t = document.querySelector('.scopebar'); if (t) t.scrollIntoView({ block: 'start' }); },
     planEdit: function (el) { S.ui.planEd = el.dataset.id; go('plan'); },
     planNew: function () {
@@ -3549,8 +3770,7 @@
     },
     planDel: function () {
       var T = training(), p = planById(S.ui.planEd); if (!p || p === T.plan) return;
-      if (!confirm('Delete “' + p.name + '”? Sessions you logged with it stay in your history.')) return;
-      T.shelf = T.shelf.filter(function (q) { return q !== p; }); save(); go('plans');
+      sheet('Delete “' + p.name + '”?', '<p>Sessions you logged with it stay in your history.</p>', { ok: 'Delete plan', danger: true, onOk: function () { T.shelf = T.shelf.filter(function (q) { return q !== p; }); save(); go('plans'); toast('Deleted ' + p.name); } });
     },
     planSessAdd: function () { var p = planById(S.ui.planEd), L = nextLetter(p); p.workouts.push({ id: L, name: 'Session ' + L, title: '', slots: [] }); save(); render(); },
     planSessDup: function (el) {
@@ -3560,8 +3780,9 @@
     },
     planSessDel: function (el) {
       var p = planById(S.ui.planEd), pw = p.workouts[+el.dataset.i];
-      if (pw.slots.length && !confirm('Delete Session ' + pw.id + '? Sessions you logged stay in your history.')) return;
-      p.workouts.splice(+el.dataset.i, 1); save(); render();
+      var del = function () { p.workouts.splice(p.workouts.indexOf(pw), 1); save(); render(); };
+      if (!pw.slots.length) { del(); return; }
+      sheet('Delete Session ' + pw.id + '?', '<p>Its ' + plural(pw.slots.length, 'exercise') + ' go from this plan. Sessions you logged stay in your history.</p>', { ok: 'Delete Session ' + pw.id, danger: true, onOk: del });
     },
     planEx: function (el) {
       var p = planById(S.ui.planEd), pw = p.workouts[+el.dataset.i], k = +el.dataset.k, old = pw.slots[k];
@@ -3620,7 +3841,8 @@
       var a = training().active; if (!a) return;
       if (el && el.dataset.v === 'now' && !plannedLeft(a)) { finishSession(); return; } // the big button once everything's done: no need to ask
       var left = plannedLeft(a), logged = a.entries.reduce(function (n, e) { return n + e.sets.length; }, 0);
-      var discard = function () { if (!logged || confirm('Delete this session and the ' + logged + ' sets in it?')) { training().active = null; keepAwake(false); stopTick(); save(); render(); window.scrollTo(0, 0); } };
+      var drop = function () { training().active = null; keepAwake(false); stopTick(); save(); render(); window.scrollTo(0, 0); };
+      var discard = function () { if (!logged) { drop(); return; } sheet('Delete ' + a.label + '?', '<p>The ' + plural(logged, 'set') + ' you’ve logged in it won’t be saved.</p>', { ok: 'Delete session', danger: true, onOk: drop }); };
       if (!logged) { sheet('Leave ' + a.label + '?', '<p>Nothing’s been logged yet, so nothing will be saved.</p>', { ok: 'Leave session', onOk: discard }); return; }
       sheet('Finish ' + a.label + '?', '<p>' + (left ? left + ' planned ' + (left === 1 ? 'set isn’t' : 'sets aren’t') + ' done. ' + (left === 1 ? 'It' : 'They') + ' won’t be logged.' : 'Every planned set is done.') + '</p>', { ok: 'Finish session', onOk: finishSession, alt: 'Delete session', onAlt: discard });
     },
@@ -3698,10 +3920,11 @@
     gymStd: function (el) { S.gymStd = el.dataset.v; save(); render(); },
     gymBody: function (el) { S.gymBody = el.dataset.v === '1'; save(); render(); },
     msTab: function (el) { S.ui.msTab = el.dataset.v; save(); render(); var b = document.querySelector('[data-act=msTab][data-v="' + el.dataset.v + '"]'); if (b) b.focus({ preventScroll: true }); },
-    openMs: function () { gymOpen = null; gymStack = []; S.ui.gymTab = 'trophies'; save(); render(); var m = document.querySelector('.mtabs'); if (m) window.scrollTo(0, m.getBoundingClientRect().top + window.scrollY - 90); },
+    openMs: function () { gymPush('milestones'); },
     gymTab: function (el) { gymOpen = null; gymStack = []; S.ui.gymTab = el.dataset.v; save(); render(); window.scrollTo(0, 0); },
     histF: function (el) { S.ui.histF = el.dataset.v; save(); render(); },
     openEx: function (el) { gymPush('ex:' + el.dataset.id); },
+    iwOpen: function () { S.ui.iwOpen = !S.ui.iwOpen; save(); render(); },
     recAll: function () { S.ui.recAll = !S.ui.recAll; save(); render(); },
     pickEx: function () {
       var st = gymStats(), o = exOrder(st), cur = strengthEx(st);
@@ -3714,6 +3937,7 @@
     gymFresh: function () { training().started = true; save(); render(); },
     openSess: function (el) { gymPush(el.dataset.id); },
     chipsMore: function (el) { var c = el.closest('.chips'); if (c) c.classList.add('open'); el.remove(); },
+    openMsTab: function (el) { S.ui.msTab = el.dataset.v; save(); gymPush('milestones'); },
     openAch: function (el) { gymPush('ach:' + el.dataset.v); },
     closeSess: function () { var id = gymOpen, back = gymStack.pop() || { open: null, y: 0 }; gymOpen = back.open; render(); window.scrollTo(0, back.y); var b = document.querySelector(id && id.indexOf('ex:') === 0 ? '[data-act=openEx][data-id="' + id.slice(3) + '"]' : id && id.indexOf('ach:') === 0 ? '[data-act=openAch][data-v="' + id.slice(4).replace(/"/g, '\\"') + '"]' : '[data-act=openSess][data-id="' + id + '"]'); if (b) b.focus({ preventScroll: true }); },
     section: function (el) { gymOpen = null; gymStack = []; S.ui.section = el.dataset.v; save(); render(); window.scrollTo(0, 0); var b = document.querySelector('.head-btns [data-act=section]'); if (b) b.focus({ preventScroll: true }); },
@@ -3766,8 +3990,9 @@
       upsert(d, kg); save(); render(); toast('Saved ' + fmtW(kg) + ' for ' + fmtDay(d), 'ok');
     },
     delW: function (el) {
-      if (!confirm('Delete the weigh-in for ' + fmtDay(el.dataset.d) + '?')) return;
-      S.weights = S.weights.filter(function (w) { return w.d !== el.dataset.d; }); save(); render();
+      var gone = S.weights.filter(function (w) { return w.d === el.dataset.d; })[0]; if (!gone) return;
+      S.weights = S.weights.filter(function (w) { return w !== gone; }); save(); render();
+      toastUndo('Deleted ' + fmtW(gone.kg) + ' · ' + fmtShort(gone.d), function () { if (!S.weights.some(function (w) { return w.d === gone.d; })) { S.weights.push(gone); S.weights.sort(function (x, y) { return x.d < y.d ? -1 : 1; }); save(); render(); } });
     },
     showAll: function () { S.ui.showAll = true; render(); },
     export: function () { backupAll(); },
@@ -3778,10 +4003,13 @@
     },
     share: function () { shareImage(); },
     reset: function () {
-      if (!confirm('Delete all your weigh-ins and settings from this phone?')) return;
-      if (!confirm('Are you sure? This can’t be undone unless you have a backup.')) return;
-      try { localStorage.removeItem(KEY); } catch (e) {}
-      S = defaults(); applyTheme(); go(chooseScreen());
+      var b = backupState(), safe = !b.never && !b.sess && !b.wi, n = [];
+      if (S.weights.length) n.push(plural(S.weights.length, 'weigh-in')); if (hasWorkouts()) n.push(plural(training().workouts.length, 'workout'));
+      var wipe = function () { snapshot(WIPE_LABEL); try { localStorage.removeItem(KEY); } catch (e) {} S = defaults(); form = null; gymOpen = null; applyTheme(); go(chooseScreen()); toast('Everything deleted'); };
+      sheet('Delete everything?', '<p class="rs-line">This removes everything from this phone: ' + listAnd(n.concat(['your plans', 'your settings'])) + '.</p>' +
+        '<p class="rs-line">' + (safe ? 'Your last backup has all of it (' + esc(lastBackupLine(b).replace(/^Last backup /, '').split(' · ')[0]) + ').' : b.never ? '<b>You haven’t backed up yet.</b>' : '<b>' + esc(unsavedLine(b)) + '</b>') + '</p>' +
+        '<p class="hint rs-undo">You can put it all back from the start screen for a week.</p>',
+        safe ? { ok: 'Delete everything', danger: true, onOk: wipe } : { ok: 'Back up first', onOk: function () { backupAll(function () { setTimeout(A.reset, 300); }); }, alt: 'Delete everything', onAlt: wipe });
     }
   };
   app.addEventListener('click', function (e) {
@@ -3822,15 +4050,16 @@
     else if (k === 'sessNote') { var sw = training().workouts.filter(function (x) { return x.id === el.dataset.id; })[0]; if (sw) { if (el.value.trim()) sw.note = el.value.trim(); else delete sw.note; save(); } }
     else if (k === 'gymImport' && el.files[0]) { readGymFile(el.files[0]); el.value = ''; }
     else if (k === 'import' && el.files[0]) {
-      var fname = el.files[0].name, fr = new FileReader();
+      var fname = el.files[0].name, ffile = el.files[0], fr = new FileReader();
       fr.onload = function () {
         try {
           var s = JSON.parse(fr.result);
           if (s && !(Array.isArray(s.weights) && s.profile) && parseGymFile(s)) { var gi = planImport(parseGymFile(s)); if (!gi.add.length && !gi.upgrade.length) toast(gi.dup ? 'Nothing new: that session is already here' : 'Couldn’t read the workouts in that file', gi.dup ? '' : 'err'); else importSheet(gi, fname); return; }
           if (!s || !Array.isArray(s.weights) || !s.profile) throw new Error('bad');
-          if (S.profile && (S.weights.length || hasWorkouts())) { restoreSheet(s, fname); return; } // this phone has data: merge, show what first
+          if (S.profile && (S.weights.length || hasWorkouts())) { restoreSheet(s, fname, fileBackup(s, ffile)); return; } // this phone has data: merge, show what first
           if (S.profile) snapshot(backupLabel(fname, s));
           localStorage.setItem(KEY, JSON.stringify(s)); S = load(); form = null;
+          var rec0 = fileBackup(s, ffile); if (rec0) { S.backup = rec0; save(); }
           gymOpen = null; applyTheme(); go(chooseScreen()); toast('Backup restored', 'ok');
         } catch (err) { toast('That file isn’t a Terrapin backup', 'err'); }
       };
@@ -3861,7 +4090,7 @@
       if (!blob) { toast('Couldn’t make the image', 'err'); return; }
       var file = new File([blob], 'terrapin-trend.png', { type: 'image/png' });
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
-        navigator.share({ files: [file], title: 'My Terrapin trend' }).catch(function () {});
+        navigator.share({ files: [file] }).catch(function () {});
       } else {
         var url = URL.createObjectURL(blob), a = document.createElement('a');
         a.href = url; a.download = file.name; document.body.appendChild(a); a.click(); a.remove();
@@ -4088,8 +4317,11 @@
   go(chooseScreen());
   // A new day while the app is left open: show the prompt when it comes back into view
   var lastDay = todayISO();
+  var hiddenAt = 0;
   document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return; }
     if (document.visibilityState !== 'visible') return;
+    if (hiddenAt && Date.now() - hiddenAt > 30 * 60e3 && filtersOn()) { S.ui.bestEx = null; S.ui.bestWin = 'all'; save(); if (screen === 'home') render(); } // back after a while counts as a new visit
     var act = S.training && S.training.active;
     if (act) { keepAwake(true); tick(); if (act.flashOnReturn && screen === 'home' && S.ui.section === 'gym') { act.flashOnReturn = false; save(); flash(); } return; }
     if (todayISO() !== lastDay) { lastDay = todayISO(); if (screen !== 'setup' && screen !== 'settings') go(chooseScreen()); }

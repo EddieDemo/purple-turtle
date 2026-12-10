@@ -941,9 +941,11 @@ p, li, .hint, .ghero-say, .mtx span, .explain, .newunit span, .alldone, .sheet-b
 .daterow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s3); padding: var(--s2) var(--s2) var(--s3); }
 .daterow label { display: flex; flex-direction: column; gap: var(--gap-label); min-width: 0; }
 /* iOS gives date inputs their own minimum width and centred text: make them fit the column */
-.daterow input[type="date"] { -webkit-appearance: none; appearance: none; display: block; box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%; height: var(--h-m); padding: 0 var(--s3); font-family: var(--font-text); font-size: 1.0625rem; font-weight: 500; letter-spacing: 0; color: var(--text); text-align: left; }
-.daterow input[type="date"]::-webkit-date-and-time-value { text-align: left; margin: 0; }
-.daterow input[type="date"]::-webkit-calendar-picker-indicator { margin: 0; }
+/* Every date box: iOS gives date inputs their own minimum width and puts the text at the top; make them fit and centre the date */
+input[type="date"].date { -webkit-appearance: none; appearance: none; display: block; box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%; height: var(--h-m); padding: 0 var(--s3); font-family: var(--font-text); font-size: 1.0625rem; font-weight: 500; line-height: calc(var(--h-m) - 4px); letter-spacing: 0; color: var(--text); text-align: center; }
+input[type="date"].date::-webkit-date-and-time-value { text-align: center; margin: 0; line-height: calc(var(--h-m) - 4px); min-height: calc(var(--h-m) - 4px); }
+input[type="date"].date::-webkit-datetime-edit { padding: 0; line-height: calc(var(--h-m) - 4px); }
+input[type="date"].date::-webkit-calendar-picker-indicator { margin: 0; }
 .picklist .btn.secondary { width: calc(100% - 2 * var(--s2)); margin: 0 var(--s2); }
 
 /* Backups (2.37) */
@@ -1021,9 +1023,11 @@ p, li, .hint, .ghero-say, .mtx span, .explain, .newunit span, .alldone, .sheet-b
 .mtx .routes { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 .mtx .routes i { font-style: normal; font-size: var(--fs-small); line-height: 1; padding: 5px 8px; border-radius: 999px; background: var(--tint); color: var(--tint-text); white-space: nowrap; }
 .lifted { display: flex; flex-direction: column; }
-.lrow2 { display: flex; flex-direction: column; gap: 6px; padding: var(--s3) 0; border: none; border-top: 1px solid var(--line); background: transparent; color: var(--text); text-align: left; font: inherit; }
+.lrow2 { display: flex; flex-direction: row; align-items: center; gap: var(--s3); width: 100%; cursor: pointer; padding: var(--s3) 0; border: none; border-top: 1px solid var(--line); background: transparent; color: var(--text); text-align: left; font: inherit; }
 .lrow2:first-child { border-top: none; }
-.lrow2 .ln { display: flex; flex-direction: column; gap: 2px; }
+.lrow2 .ln { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.lrow2 .ln .hint { text-box: none; line-height: var(--lh-small); }
+.lrow2 > svg:last-child { width: 18px; height: 18px; flex: none; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .lrow2 .mbar { width: 100%; }
 /* achievements: icon by kind, clearer pop-up (2.41) */
 .mtick svg rect { fill: none; }
@@ -1144,3 +1148,67 @@ button.chip { cursor: pointer; }
 .steps { margin: 0; padding-left: 1.25rem; display: flex; flex-direction: column; gap: var(--s2); }
 .a2-note { margin-top: var(--s2); }
 .rs-rep { align-self: flex-start; padding: 0; }
+/* beta copy (2.47) */
+.betatag { margin-left: 10px; padding: 3px 8px; border-radius: 6px; background: var(--warn, #b7791f); color: #1a1205; font-family: var(--font-text); font-size: 0.6875rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; vertical-align: middle; }
+
+/* Is it working? */
+.iw .iw-v { margin: var(--s3) 0 var(--s2); }
+.iw .iw-v b { display: block; font-family: var(--font-display); font-size: 1.375rem; line-height: 1.75rem; text-wrap: balance; }
+.iw .iw-v b .sd { width: 10px; height: 10px; border-radius: 5px; vertical-align: 0.12em; }
+.iw .iw-v p { margin: var(--s1) 0 0; color: var(--soft); text-wrap: pretty; }
+.iw .iw-v p.hint { color: var(--muted); }
+.iw-row { display: flex; align-items: center; gap: var(--s3); width: 100%; padding: var(--s3) 0; border: none; border-top: 1px solid var(--line); background: transparent; color: var(--text); text-align: left; font: inherit; cursor: pointer; }
+.iw-row .iw-l { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.iw-row .iw-l b { font-size: 1.0625rem; font-weight: 700; }
+.iw-row > svg:last-child, .iw-row .cv svg { width: 18px; height: 18px; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.iw-row .cv { display: inline-flex; font-style: normal; transition: transform .15s; }
+.iw-row .cv.open { transform: rotate(90deg); }
+.iw-tag { font-weight: 600; color: var(--soft); }
+.iw-tag.in { color: var(--steady); } .iw-tag.fast { color: var(--fast); }
+.iw-sp { width: 80px; height: 28px; flex: none; }
+.iw-sp line { stroke: var(--line); stroke-width: 1; stroke-dasharray: 2 3; }
+.iw-lifts { border-top: 1px solid var(--line); padding-top: var(--s1); }
+.iw-lift { display: grid; grid-template-columns: 1fr auto 18px; gap: var(--s3); align-items: center; width: 100%; padding: 10px 0; border: none; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.iw-lift + .iw-lift { border-top: 1px solid var(--line); }
+.iw-lift svg { width: 18px; height: 18px; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.iw-lift .n { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.iw-lift .nm { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.iw-lift b { text-align: right; font-weight: 700; color: var(--soft); }
+.iw-lift b.up { color: var(--steady); } .iw-lift b.down { color: var(--fast); }
+.iw-lifts .hint { margin: var(--s2) 0 var(--s1); }
+.iw-need { display: grid; grid-template-columns: auto 1fr auto; gap: var(--s2) var(--s3); align-items: center; margin-top: var(--s3); padding-top: var(--s3); border-top: 1px solid var(--line); }
+.iw-need .mbar { margin: 0; }
+
+/* Deleting: a red confirm, and a toast you can take back */
+.btn.btn-danger { background: var(--danger); color: var(--btn-on); }
+.toast.has-act { display: flex; align-items: center; gap: var(--s4); padding-right: var(--s2); }
+.toast-undo { border: none; background: transparent; color: var(--accent); font: inherit; font-weight: 700; padding: var(--s2) var(--s3); border-radius: var(--r-m); cursor: pointer; }
+.wipe-back { display: flex; align-items: center; gap: var(--s3); background: var(--surface); border-radius: var(--r-xl); padding: var(--s3) var(--s4); margin-bottom: var(--s4); }
+.wipe-back > span { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.wipe-back .tintbtn { flex: none; }
+/* Trophies: achievements summary — three rows, each with its latest and next */
+.achsum .ach-row { display: flex; align-items: flex-start; gap: var(--s3); width: 100%; padding: var(--s3) 0; border: none; border-top: 1px solid var(--line); background: transparent; color: var(--text); text-align: left; font: inherit; cursor: pointer; }
+.achsum .mhead + .ach-row, .achsum .ach-new + .ach-row { margin-top: var(--s2); }
+.achsum .ach-new { margin: var(--s1) 0 0; } .achsum .ach-new b { color: var(--text); }
+.achsum .ach-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.achsum .ach-top { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s2); }
+.achsum .ach-top b { font-weight: 600; font-size: 1.0625rem; }
+.achsum .ach-l { display: grid; grid-template-columns: 3.4rem minmax(0, 1fr); gap: var(--s2); font-size: var(--fs-small); line-height: var(--lh-small); color: var(--soft); }
+.achsum .ach-l .k { color: var(--muted); }
+.achsum .ach-l b { color: var(--text); font-weight: 600; }
+.achsum .ach-l b.mys { color: var(--accent); letter-spacing: 0.08em; }
+.achsum .mbar { margin: 4px 0 0 calc(3.4rem + var(--s2)); }
+.achsum .ach-ic { flex: none; width: 36px; height: 36px; border-radius: var(--r-m); background: var(--tint); color: var(--tint-text); display: grid; place-items: center; }
+.achsum .ach-ic svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.achsum .ach-row > svg:last-child { width: 18px; height: 18px; flex: none; align-self: center; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+/* Filters: plain when off; tinted, clearable and pinned under the tabs when on */
+.scopebar.active { position: sticky; top: calc(40px + 2 * var(--inset) + var(--s2)); z-index: 19; padding: var(--inset); margin-left: calc(-1 * var(--s1)); margin-right: calc(-1 * var(--s1)); border-radius: var(--r-m); background: color-mix(in oklab, var(--raised) 88%, transparent); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); box-shadow: 0 0 0 6px var(--bg); }
+.fchip { display: inline-flex; align-items: center; border-radius: calc(var(--r-m) - var(--inset)); background: var(--tint); min-width: 0; max-width: 60%; }
+.fchip .pick.small.on { background: transparent; padding-right: var(--s1); max-width: none; min-width: 0; }
+.fchip .pick.small.on span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fchip .fx { flex: none; width: 34px; height: 24px; border: none; border-left: 1px solid color-mix(in oklab, var(--tint-text) 25%, transparent); border-radius: 0; background: transparent; color: var(--tint-text); display: grid; place-items: center; cursor: pointer; }
+.fchip .fx svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2.25; stroke-linecap: round; }
+.head + .scopebar.active { margin-bottom: var(--s3); top: 0; } /* on pages without the tab bar it pins to the very top */
+/* The next locked one: its highlight reaches past the column so its content lines up with the rows above */
+button.mrow.mystery { width: calc(100% + 2 * var(--s3)); }
+.achsum .ach-note { font-size: var(--fs-small); line-height: var(--lh-small); }
