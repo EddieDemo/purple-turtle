@@ -4,7 +4,7 @@
   'use strict';
 
   var KEY = 'purpleturtle.v1'; // kept from the app's old name so existing weigh-ins carry over
-  var VERSION = '2.45';
+  var VERSION = '2.46';
   var LB = 0.45359237;          // kg per lb
   var KCAL_PER_KG = 7700;       // approx. energy in 1 kg of body-weight change
   var ALPHA = 0.1;
@@ -37,6 +37,7 @@
   function save() {
     try { localStorage.setItem(KEY, JSON.stringify(S)); }
     catch (e) { toast('Couldn’t save on this device', 'err'); }
+    if (S.ui && !S.ui.persistAsked) askPersist();
   }
 
   // ======================================================================
@@ -305,6 +306,69 @@
     h += '<div class="field"><span class="lbl">Give or take</span>' + seg(tolAct, [['0.5', tolTxt(0.5)], ['1', tolTxt(1)], ['2', tolTxt(2)]], String(tol), true) + '</div>';
     return h;
   }
+
+  // ---------------------------------------------------------------------------------------------
+  // Safe restores (2.46). Every restore or import first keeps a copy of how things were, so it can be
+  // undone for a week. Restoring onto a phone that already has data merges, and keeps this phone's
+  // version wherever the two disagree.
+  // ---------------------------------------------------------------------------------------------
+  var UNDO_KEY = KEY + '.undo';
+  function snapshot(label) { try { localStorage.setItem(UNDO_KEY, JSON.stringify({ at: new Date().toISOString(), label: label, data: S })); } catch (e) {} }
+  function undoInfo() { try { var u = JSON.parse(localStorage.getItem(UNDO_KEY) || 'null'); return u && Date.now() - new Date(u.at) < 7 * 864e5 ? u : null; } catch (e) { return null; } }
+  function backupLabel(fname, s) {
+    var m = /(\d{4}-\d{2}-\d{2})/.exec(fname || ''); if (m) return fmtShort(m[1]) + ' backup';
+    var last = (s.weights || []).reduce(function (a, w) { return w.d > a ? w.d : a; }, ''); return last ? 'backup from ' + fmtShort(last) : 'this backup';
+  }
+  function restorePlan(s) { // what restoring this backup onto this phone would do
+    var have = {}; S.weights.forEach(function (w) { have[w.d] = w; });
+    var wAdd = [], wDiff = 0; (s.weights || []).forEach(function (w) { var h = have[w.d]; if (!h) wAdd.push(w); else if (Math.abs(h.kg - w.kg) > 0.05) wDiff++; });
+    var gi = s.training && (s.training.workouts || []).length ? planImport(s.training) : null;
+    var names = allPlans().map(function (p) { return p.name.toLowerCase(); });
+    var plans = s.training ? [s.training.plan].concat(s.training.shelf || []).filter(function (p) { return p && Array.isArray(p.workouts) && !(p.id && planById(p.id)) && names.indexOf(String(p.name || '').toLowerCase()) < 0; }) : [];
+    var mine = {}; myUnits().forEach(function (u) { mine[u.id] = 1; });
+    var units = (s.myUnits || []).filter(function (u) { return u && u.id && !mine[u.id]; });
+    var nS = gi ? gi.add.length + gi.upgrade.length : 0;
+    return { wAdd: wAdd, wDiff: wDiff, gi: gi, plans: plans, units: units, nS: nS, any: wAdd.length || nS || plans.length || units.length };
+  }
+  function listAnd(a) { return a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]; }
+  function restoreSheet(s, fname) {
+    var lab = backupLabel(fname, s), R = restorePlan(s), parts = [];
+    if (R.nS) parts.push(plural(R.nS, 'session')); if (R.wAdd.length) parts.push(plural(R.wAdd.length, 'weigh-in')); if (R.plans.length) parts.push(plural(R.plans.length, 'plan')); if (R.units.length) parts.push(plural(R.units.length, 'custom unit'));
+    var h = '<span class="chip">' + esc(fname || 'backup') + '</span>' +
+      (R.any ? '<p class="rs-lead">Adds <b>' + listAnd(parts) + '</b>.</p>' : '<p class="rs-lead">Nothing new: everything in this backup is already here.</p>') +
+      (R.wDiff ? '<p class="rs-line">' + plural(R.wDiff, 'day has', 'days have') + ' a different weigh-in on this phone. <b>Keeping this phone’s.</b></p>' : '') +
+      '<p class="rs-line">Nothing on this phone is removed, and your settings stay as they are.</p>' +
+      (R.any ? '<p class="hint rs-undo">You can undo this from Settings for a week.</p>' : '');
+    var apply = function () {
+      snapshot(lab);
+      R.wAdd.forEach(function (w) { S.weights.push({ d: w.d, kg: w.kg }); }); S.weights.sort(function (a, b) { return a.d < b.d ? -1 : 1; });
+      if (R.gi) applyImport(R.gi);
+      if (R.plans.length) { var T = training(); R.plans.forEach(function (p) { var c = JSON.parse(JSON.stringify(p)); if (!T.plan) T.plan = c; else T.shelf.push(c); }); planIds(T); }
+      R.units.forEach(function (u) { myUnits().push(u); });
+      save(); gymOpen = null; go(chooseScreen()); toast('Restored · ' + (parts.length ? listAnd(parts) : 'nothing new') + ' added', 'ok');
+    };
+    var replace = function () { // the rare case: make this phone match an old backup exactly
+      sheet('Replace everything?', '<p class="rs-line">This phone will match the ' + esc(lab) + ' exactly. Anything logged since that backup is removed.</p><p class="hint rs-undo">You can undo this from Settings for a week.</p>',
+        { ok: 'Replace everything', onOk: function () { snapshot(lab + ', replaced'); localStorage.setItem(KEY, JSON.stringify(s)); S = load(); form = null; gymOpen = null; applyTheme(); go(chooseScreen()); toast('Replaced with the ' + lab, 'ok'); } });
+    };
+    if (R.any) sheet('Restore from ' + lab, h + '<button type="button" class="linkbtn rs-rep" data-pick="replace">Replace everything instead</button>', { ok: 'Restore', onOk: apply, onPick: replace });
+    else sheet('Restore from ' + lab, h + '<button type="button" class="linkbtn rs-rep" data-pick="replace">Replace everything instead</button>', { list: true, closeLabel: 'Close', onPick: replace });
+  }
+  // Ask the browser not to clear Terrapin's storage when space runs low (where it supports that)
+  function askPersist() {
+    if (S.ui.persistAsked || !navigator.storage || !navigator.storage.persist || !(S.weights.length || hasWorkouts())) return;
+    S.ui.persistAsked = 1; save();
+    navigator.storage.persist().then(function (ok) { S.ui.persisted = !!ok; save(); }).catch(function () {});
+  }
+  // iPhone: a Safari tab and the Home Screen app keep separate data, so steer people to the Home Screen early
+  var IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  function standalone() { return navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches); }
+  function a2hsBanner() {
+    if (!IOS || standalone() || (S.ui.a2hsHide && S.ui.a2hsHide > todayISO())) return '';
+    var has = S.weights.length || hasWorkouts();
+    return '<section class="a2hs"><div class="a2-t"><b>Add Terrapin to your Home Screen</b><span>' + (has ? 'Data in a Safari tab stays in Safari, so back up first, then restore it in the Home Screen app.' : 'It opens full screen, works offline and keeps your data safer.') + '</span></div>' +
+      '<div class="a2-btns">' + (has ? '<button type="button" class="tintbtn" data-act="backupAll">Back up</button>' : '') + '<button type="button" class="linkbtn" data-act="a2hsHow">How?</button><button type="button" class="linkbtn soft" data-act="a2hsHide">Not now</button></div></section>';
+  }
   function viewSetup() {
     var f = form;
     var h = '<div class="intro">' + turtle(18) +
@@ -325,7 +389,8 @@
     h += '<button type="button" class="optin" data-act="setGym" role="checkbox" aria-checked="' + (f.gym ? 'true' : 'false') + '"><span class="box" aria-hidden="true">' + (f.gym ? I.check : '') + '</span>' +
       '<span class="optin-text"><span class="optin-title">Include Gym Tracker</span><span class="hint">Log your workouts alongside your weight. Can be changed in settings at any time.</span></span></button>';
     h += '</div><div class="spacer"></div><div class="actions"><button type="button" class="btn" data-act="start">Start</button>' +
-      '<p class="hint center">Already use Terrapin? <label class="restore">Restore a backup<input type="file" accept="application/json,.json" data-change="import" class="hidden"></label></p></div>';
+      '<p class="hint center">Already use Terrapin? <label class="restore">Restore a backup<input type="file" accept="application/json,.json" data-change="import" class="hidden"></label></p>' +
+      (IOS && standalone() ? '<p class="hint center a2-note">Used Terrapin in Safari before? Your data’s still there. Open it in Safari, back it up, then restore it here.</p>' : '') + '</div>';
     return h;
   }
   // ---------------- Pace slider ----------------
@@ -409,7 +474,7 @@
     if (S.gym) sw = S.ui.section === 'gym' ? '<button type="button" class="iconbtn" data-act="section" data-v="weight" aria-label="Weight">' + I.scale + '</button>'
       : '<button type="button" class="iconbtn" data-act="section" data-v="gym" aria-label="Gym">' + I.dumbbell + '</button>';
     return '<header class="head"><h1 class="brand appmark"><img src="icon-192.png" alt="" class="appicon" width="44" height="44">Terrapin</h1>' +
-      '<div class="head-btns">' + sw + '<button type="button" class="iconbtn" data-act="settings" aria-label="Settings">' + I.gear + '</button></div></header>';
+      '<div class="head-btns">' + sw + '<button type="button" class="iconbtn" data-act="settings" aria-label="Settings">' + I.gear + '</button></div></header>' + a2hsBanner();
   }
   function viewHome() {
     var m = model(), p = S.profile;
@@ -1400,6 +1465,8 @@
       '<button type="button" class="btn secondary" data-act="export">Back up everything</button>' +
       '<label class="btn secondary filebtn">Restore from a backup<input type="file" accept="application/json,.json" data-change="import" class="hidden"></label></div>' +
       '<p class="bk-when' + (backupState().due ? ' due' : '') + '">' + esc(lastBackupLine(backupState())) + '</p>' +
+      (undoInfo() ? '<div class="undo-row"><span><b>Undo last restore</b><span class="hint">' + esc(undoInfo().label.charAt(0).toUpperCase() + undoInfo().label.slice(1)) + ', ' + (undoInfo().at.slice(0, 10) === todayISO() ? 'today' : fmtShort(undoInfo().at.slice(0, 10))) + ' at ' + hm(undoInfo().at) + '</span></span><button type="button" class="tintbtn" data-act="undoRestore">Undo</button></div>' : '') +
+      (S.ui.persistAsked ? '<p class="hint st-line">' + (S.ui.persisted ? '✓ Storage protected: this browser won’t clear Terrapin to free up space.' : 'This browser may clear storage when space runs low, so keep backing up.') + '</p>' : '') +
       '<p class="hint">Your weigh-ins' + (hasWorkouts() ? ' and workouts' : '') + ' live only on this phone, in this browser. Back up now and then (to iCloud or Google Drive, say) so a new phone doesn’t mean starting again. Restoring takes full backups and single-session files.</p></div></section>';
     h += '<section class="card"><h2 class="section-title">Advanced</h2><div class="group">' +
       '<div class="lrow"><span class="lbl" id="fast-l">Faster-reacting trend line</span>' + seg('fast', [['0', 'Off'], ['1', 'On']], S.fast ? '1' : '0') + '</div>' +
@@ -1570,7 +1637,7 @@
     sheet('Import workouts?', '<span class="chip">' + esc(fileName) + '</span><div class="facts">' + facts + '</div>' +
       '<p class="sheet-note">Nothing you’ve logged is changed or removed. Sessions already here are skipped.</p>',
       { ok: 'Import ' + ws.length + (ws.length === 1 ? ' session' : ' sessions'), onOk: function () {
-        applyImport(pi); save(); gymOpen = null; S.ui.section = 'gym'; go('home');
+        snapshot('import of ' + fileName); applyImport(pi); save(); gymOpen = null; S.ui.section = 'gym'; go('home');
         toast('Imported ' + ws.length + (ws.length === 1 ? ' session' : ' sessions'), 'ok');
       } });
   }
@@ -3215,6 +3282,7 @@
       '<button type="button" class="textbtn" data-act="backupSess" data-id="' + esc(w.id) + '">Just this session</button></div></section>';
   }
   function backupNudge() {
+    if (IOS && !standalone() && !(S.ui.a2hsHide && S.ui.a2hsHide > todayISO())) return ''; // the Home Screen banner has its own Back up
     var b = backupState(); if (!b.due || (b.never && b.wi + b.sess < 5)) return '';
     return '<div class="bk-nudge"><span class="t">' + (b.never ? 'No backup yet. ' : 'Last backup ' + agoWords(b.days) + ' ago. ') + '<span class="soft">' + esc(unsavedLine(b)) + '</span></span><button type="button" class="tintbtn" data-act="backupAll">Back up</button></div>';
   }
@@ -3428,6 +3496,20 @@
     setGym: function () { captureSetup(); form.gym = !form.gym; render(); var b = document.querySelector('.optin'); if (b) b.focus({ preventScroll: true }); },
     startSess: function (el) { startSession(el.dataset.v); },
     plans: function () { go('plans'); },
+    undoRestore: function () {
+      var u = undoInfo(); if (!u) return;
+      var when = (u.at.slice(0, 10) === todayISO() ? 'today' : fmtShort(u.at.slice(0, 10))) + ' at ' + hm(u.at);
+      sheet('Undo last restore?', '<p class="rs-line">Puts everything back as it was just before the ' + esc(u.label) + ' (' + when + ').</p><p class="rs-line">Anything you’ve logged since then is undone too. You can undo the undo straight after.</p>',
+        { ok: 'Undo restore', onOk: function () { var back = u.data; snapshot('undo of the ' + u.label); localStorage.setItem(KEY, JSON.stringify(back)); S = load(); form = null; gymOpen = null; applyTheme(); go(chooseScreen()); toast('Put back as it was', 'ok'); } });
+    },
+    a2hsHow: function () {
+      var has = S.weights.length || hasWorkouts();
+      sheet('Add to your Home Screen', '<ol class="steps">' + (has ? '<li><b>Back up</b> first, with the button on the banner. Save the file to Files or iCloud Drive.</li>' : '') +
+        '<li>Tap Safari’s <b>Share</b> button (the square with an arrow).</li><li>Choose <b>Add to Home Screen</b>, then <b>Add</b>.</li><li>Open <b>Terrapin</b> from your Home Screen.</li>' +
+        (has ? '<li>In setup, tap <b>Restore a backup</b> and pick the file you saved.</li>' : '') + '</ol><p class="hint">The Home Screen app keeps its own data, separate from Safari’s. iPhones can also clear a Safari tab’s data if you don’t open it for a week; the Home Screen app doesn’t have that problem.</p>', { list: true, closeLabel: 'Got it' });
+    },
+    a2hsHide: function () { var d = new Date(); d.setDate(d.getDate() + 7); S.ui.a2hsHide = d.toISOString().slice(0, 10); save(); render(); },
+
     liftHow: function () {
       sheet('How lift achievements work', '<div class="explain"><p>Each one unlocks with one real rep at its weight. Estimated maxes don’t count.</p><p>Every exercise climbs its own ladder, so the same thing can be earned again on each lift: squat Charizard, then deadlift it, then maybe one day bench it.</p><p>Only weights you hold count. A pair of dumbbells counts both, so 2 × 22.5 kg is 45 kg. Bodyweight moves count towards your Total instead, when “Count bodyweight exercises” is on in Settings.</p><p>“Weight jumps” is how many of your plan’s weight steps it would take to get there.</p></div>', { list: true });
     },
@@ -3746,11 +3828,9 @@
           var s = JSON.parse(fr.result);
           if (s && !(Array.isArray(s.weights) && s.profile) && parseGymFile(s)) { var gi = planImport(parseGymFile(s)); if (!gi.add.length && !gi.upgrade.length) toast(gi.dup ? 'Nothing new: that session is already here' : 'Couldn’t read the workouts in that file', gi.dup ? '' : 'err'); else importSheet(gi, fname); return; }
           if (!s || !Array.isArray(s.weights) || !s.profile) throw new Error('bad');
-          var nw = s.training && s.training.workouts ? s.training.workouts.length : 0;
-          if (S.profile && !confirm('Replace your weigh-ins and settings with this backup (' + s.weights.length + ' weigh-ins' + (nw ? ', ' + nw + ' workouts' : '') + ')?' + (hasWorkouts() ? ' Workouts are added to the ones already here.' : ''))) return;
-          var keep = S.training;
+          if (S.profile && (S.weights.length || hasWorkouts())) { restoreSheet(s, fname); return; } // this phone has data: merge, show what first
+          if (S.profile) snapshot(backupLabel(fname, s));
           localStorage.setItem(KEY, JSON.stringify(s)); S = load(); form = null;
-          if (keep && keep.workouts && keep.workouts.length) { var mine = S.training; S.training = keep; if (mine) { var pi = planImport(mine); applyImport(pi); } save(); }
           gymOpen = null; applyTheme(); go(chooseScreen()); toast('Backup restored', 'ok');
         } catch (err) { toast('That file isn’t a Terrapin backup', 'err'); }
       };

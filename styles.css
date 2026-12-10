@@ -1125,3 +1125,22 @@ button.chip { cursor: pointer; }
 .chips .chip.more { display: none; }
 .chips.open .chip.more { display: inline-flex; }
 .alist .asub { margin: var(--s4) 0 var(--s1); } .alist .asub + .arow { border-top: none; padding-top: 4px; }
+/* safe restores and the Home Screen banner (2.46) */
+.rs-lead { margin: 0; font-size: 1.0625rem; line-height: 1.5rem; }
+.rs-line { margin: 0; color: var(--soft); }
+.rs-line b { color: var(--text); }
+.rs-undo { margin: 0; }
+.undo-row { display: flex; align-items: center; gap: var(--s3); padding: var(--s3); border-radius: var(--r-l); background: var(--raised); }
+.undo-row > span { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.undo-row .hint { font-size: var(--fs-small); }
+.st-line { margin: 0; }
+.a2hs { display: flex; flex-direction: column; gap: var(--s2); padding: var(--s3) var(--s4); border-radius: var(--r-l); background: var(--tint); color: var(--tint-text); }
+.a2hs .a2-t { display: flex; flex-direction: column; gap: 2px; }
+.a2hs .a2-t span { font-size: var(--fs-small); line-height: var(--lh-small); color: var(--text); opacity: .85; }
+.a2hs .a2-btns { display: flex; align-items: center; gap: var(--s1); flex-wrap: wrap; }
+.a2hs .tintbtn { background: var(--accent); color: var(--btn-on); }
+.a2hs .linkbtn { color: var(--text); }
+.a2hs .linkbtn.soft { opacity: .7; margin-left: auto; }
+.steps { margin: 0; padding-left: 1.25rem; display: flex; flex-direction: column; gap: var(--s2); }
+.a2-note { margin-top: var(--s2); }
+.rs-rep { align-self: flex-start; padding: 0; }
