@@ -1091,3 +1091,27 @@ button.mrow.mystery { border-top: none; }
 .ad-list .mtx b { display: inline-flex; align-items: center; gap: 8px; }
 .ad-list .firsttag { margin-left: 0; vertical-align: 0; }
 .ad-close { margin: var(--s2) 0 0; color: var(--soft); text-align: center; text-wrap: pretty; }
+/* achievement pages, records and achievements cards (2.44) */
+.mrow .rt, .arow .rt { flex: none; align-self: center; display: flex; color: var(--muted); }
+.mrow .rt svg, .arow .rt svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.head-titles .ach-what { display: block; margin-top: 4px; text-wrap: balance; }
+.sess.wrap .mid span { white-space: normal; }
+.sess .badge svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.alist { display: flex; flex-direction: column; }
+.arow { display: flex; align-items: center; gap: var(--s3); width: 100%; padding: var(--s2) 0; border: none; background: none; color: inherit; font: inherit; text-align: left; }
+button.arow { cursor: pointer; }
+.arow .t { flex: 1; min-width: 0; }
+.alist .asub { margin: var(--s3) 0 0; }
+.recs .rrow { display: flex; flex-direction: column; gap: 6px; padding: var(--s3) 0; border-top: 1px solid var(--line); }
+.recs .rrow:first-of-type { border-top: none; padding-top: 0; }
+.recs .rtop { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s3); }
+.recs .rtop .k { font-weight: 600; }
+.recs .newbest { font-size: var(--fs-small); font-weight: 700; color: var(--tint-text); background: var(--tint); padding: 3px 8px; border-radius: 999px; }
+.recs .rbar { position: relative; height: 34px; border-radius: 10px; background: var(--raised); }
+.recs .rbar i { z-index: 1; font-style: normal; position: absolute; left: 0; top: 0; bottom: 0; min-width: 72px; border-radius: 10px; background: color-mix(in oklab, var(--accent) 45%, var(--raised)); display: flex; align-items: center; justify-content: flex-end; padding: 0 10px; box-sizing: border-box; }
+.recs .rbar.best i { background: var(--accent); }
+.recs .rbar b { font-family: var(--font-display); font-size: 0.9375rem; font-weight: 700; color: var(--text); white-space: nowrap; }
+.recs .rbar.best b { color: var(--btn-on); }
+.recs .rbar s { z-index: 0; position: absolute; top: -7px; bottom: -7px; width: 2px; margin-left: -1px; background: var(--text); border-radius: 1px; }
+.recs .rtop .rv { font-family: var(--font-display); font-size: 1.25rem; }
+.bests .recs .rrow:first-child { border-top: none; padding-top: 0; }

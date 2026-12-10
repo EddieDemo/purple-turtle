@@ -4,7 +4,7 @@
   'use strict';
 
   var KEY = 'purpleturtle.v1'; // kept from the app's old name so existing weigh-ins carry over
-  var VERSION = '2.43';
+  var VERSION = '2.44';
   var LB = 0.45359237;          // kg per lb
   var KCAL_PER_KG = 7700;       // approx. energy in 1 kg of body-weight change
   var ALPHA = 0.1;
@@ -2203,12 +2203,12 @@
     var shown = 0, prev = null;
     ms.forEach(function (m) {
       var p = L.passed[m[0]];
-      var tg = tab === 'Rep' ? 'button type="button" data-act="liftWho" data-v="' + esc(m[0]) + '"' : 'div', te = tab === 'Rep' ? 'button' : 'div';
-      if (p) { prev = m; h += '<' + tg + ' class="mrow' + (tab === 'Rep' ? ' tap' : '') + '"><span class="mtick">' + ck + '</span><span class="mtx"><b>' + esc(m[0]) + '</b>' + whatLine(m[0]) + '<span>' + fmtShort(p.w.date) + (p.w.label ? ' · ' + esc(p.w.label) : '') + '</span></span><span class="mw num">' + fmtMass(m[2]) + '</span>' + (tab === 'Rep' ? '<span class="chev">' + I.fwd + '</span>' : '') + '</' + te + '>'; return; }
+      var tg = tab === 'Rep' ? 'button type="button" data-act="openAch" data-v="' + esc(m[0]) + '"' : 'div', te = tab === 'Rep' ? 'button' : 'div';
+      if (p) { prev = m; h += '<' + tg + ' class="mrow' + (tab === 'Rep' ? ' tap' : '') + '"><span class="mtick">' + ck + '</span><span class="mtx"><b>' + esc(m[0]) + '</b>' + whatLine(m[0]) + '<span>' + fmtShort(p.w.date) + (p.w.label ? ' · ' + esc(p.w.label) : '') + '</span></span><span class="mw num">' + fmtMass(m[2]) + '</span>' + (tab === 'Rep' ? '<span class="rt">' + I.fwd + '</span>' : '') + '</' + te + '>'; return; }
       if (shown++) return;
       var pc = Math.max(0, Math.min(1, val / m[2])), known = st.unlock[m[0]];
       h += '<' + tg + ' class="mrow off mystery' + (tab === 'Rep' ? ' tap' : '') + '"><span class="mtick">' + lk + '</span><span class="mtx"><b' + (known ? ' class="known"' : '') + '>' + (known ? esc(m[0]) : '???') + '</b>' + (known ? whatLine(m[0]) + '<span>Already unlocked with another lift</span>' : '<span>' + esc(msClue(m).charAt(0).toUpperCase() + msClue(m).slice(1)) + '</span>') +
-        (tab === 'Rep' ? '<span>' + liftGap(st, exf, m[2] * 1000) + '</span>' : '<span class="mbar" role="img" aria-label="' + Math.round(pc * 100) + '% of the way"><i style="width:' + (pc * 100).toFixed(1) + '%"></i></span><span><b class="num">' + Math.round(pc * 100) + '%</b> · ' + fmtOf(val, m[2]) + ' · <span class="nw">' + fmtMass(m[2] - val) + ' to go</span></span>') + '</span><span class="mw num">' + fmtMass(m[2]) + '</span>' + (tab === 'Rep' ? '<span class="chev">' + I.fwd + '</span>' : '') + '</' + te + '>';
+        (tab === 'Rep' ? '<span>' + liftGap(st, exf, m[2] * 1000) + '</span>' : '<span class="mbar" role="img" aria-label="' + Math.round(pc * 100) + '% of the way"><i style="width:' + (pc * 100).toFixed(1) + '%"></i></span><span><b class="num">' + Math.round(pc * 100) + '%</b> · ' + fmtOf(val, m[2]) + ' · <span class="nw">' + fmtMass(m[2] - val) + ' to go</span></span>') + '</span><span class="mw num">' + fmtMass(m[2]) + '</span>' + (tab === 'Rep' ? '<span class="rt">' + I.fwd + '</span>' : '') + '</' + te + '>';
     });
     var left = ms.length - got - 1; if (left > 0) h += '<p class="hint mmore">…and ' + left + ' more after that, each heavier</p>';
     return h + '</div></section>';
@@ -2240,14 +2240,14 @@
       '<p class="hint">One real rep at its weight unlocks it, on each exercise. <button type="button" class="linkbtn inline" data-act="liftHow">How these work</button></p><div class="mlist">';
     got.forEach(function (m) {
       var who = exs.filter(function (id) { return st.lift[id].got[m[0]]; }).sort(function (a, b) { var A = st.lift[a].got[m[0]].w, B = st.lift[b].got[m[0]].w; return A.date < B.date ? -1 : A.date > B.date ? 1 : 0; });
-      h += '<button type="button" class="mrow tap" data-act="liftWho" data-v="' + esc(m[0]) + '"><span class="mtick">' + I.barbell + '</span><span class="mtx"><b>' + esc(m[0]) + '</b>' + whatLine(m[0]) +
+      h += '<button type="button" class="mrow tap" data-act="openAch" data-v="' + esc(m[0]) + '"><span class="mtick">' + I.barbell + '</span><span class="mtx"><b>' + esc(m[0]) + '</b>' + whatLine(m[0]) +
         '<span>First on ' + esc(st.EX[who[0]].name.toLowerCase()) + ', ' + fmtShort(st.lift[who[0]].got[m[0]].w.date) + (who.length > 1 ? ' · <b class="num">' + who.length + '</b> lifts so far' : '') + '</span></span><span class="mw num">' + fmtMass(m[2]) + '</span><span class="chev">' + I.fwd + '</span></button>';
     });
     // the next one nobody has lifted yet, with the lift closest to it
     var nx = LIFT_MS.filter(function (m) { return !st.unlock[m[0]]; })[0];
     if (nx) {
       var close = null; exs.forEach(function (id) { var LS = st.lift[id]; if (!close || LS.best > close.best) close = { id: id, best: LS.best }; });
-      h += '<button type="button" class="mrow off mystery tap" data-act="liftWho" data-v="' + esc(nx[0]) + '"><span class="mtick">' + lk + '</span><span class="mtx"><b>???</b><span>' + esc(msClue(nx).charAt(0).toUpperCase() + msClue(nx).slice(1)) + '</span>' +
+      h += '<button type="button" class="mrow off mystery tap" data-act="openAch" data-v="' + esc(nx[0]) + '"><span class="mtick">' + lk + '</span><span class="mtx"><b>???</b><span>' + esc(msClue(nx).charAt(0).toUpperCase() + msClue(nx).slice(1)) + '</span>' +
         '<span>' + (close ? 'Closest: ' + esc(st.EX[close.id].name.toLowerCase()) + ' · ' + liftGap(st, close.id, nx[2] * 1000) : 'Log a set to start') + '</span></span><span class="mw num">' + fmtMass(nx[2]) + '</span><span class="chev">' + I.fwd + '</span></button>';
       var left = LIFT_MS.length - got.length - 1; if (left > 0) h += '<p class="hint mmore">…and ' + left + ' more after that, each heavier</p>';
     }
@@ -2281,10 +2281,10 @@
         var u = st.unlock[m[0]]; if (!u && ++locked > 1) return;
         if (!u) { // progress from the last one you passed in this list to this one, like a bar between levels
           var pc = Math.max(0, Math.min(1, g[2] / m[2])); // from zero, so the percentage matches "X of Y"
-          h += '<div class="mrow off mystery"><span class="mtick">' + lk + '</span><span class="mtx"><b>???</b><span>' + esc(msClue(m).charAt(0).toUpperCase() + msClue(m).slice(1)) + '</span>' +
+          h += '<button type="button" class="mrow tap off mystery" data-act="openAch" data-v="' + esc(m[0]) + '"><span class="mtick">' + lk + '</span><span class="mtx"><b>???</b><span>' + esc(msClue(m).charAt(0).toUpperCase() + msClue(m).slice(1)) + '</span>' +
             '<span class="mbar" role="img" aria-label="' + Math.round(pc * 100) + '% of the way"><i style="width:' + (pc * 100).toFixed(1) + '%"></i></span>' +
-            '<span><b class="num">' + Math.round(pc * 100) + '%</b> · ' + fmtOf(g[2], m[2]) + ' · <span class="nw">' + fmtMass(m[2] - g[2]) + ' to go</span>' + '</span></span><span class="mw num">' + fmtMass(m[2]) + '</span></div>'; return; }
-        h += '<div class="mrow' + (u ? '' : ' off') + '"><span class="mtick">' + (u ? I.stack : lk) + '</span><span class="mtx"><b>' + esc(m[0]) + '</b>' + whatLine(m[0]) + '<span>' + (u ? unlockLine(m, st) : fmtMass(m[2] - g[2]) + ' to go') + '</span></span><span class="mw num">' + fmtMass(m[2]) + '</span></div>';
+            '<span><b class="num">' + Math.round(pc * 100) + '%</b> · ' + fmtOf(g[2], m[2]) + ' · <span class="nw">' + fmtMass(m[2] - g[2]) + ' to go</span>' + '</span></span><span class="mw num">' + fmtMass(m[2]) + '</span><span class="rt">' + I.fwd + '</span></button>'; return; }
+        h += '<button type="button" class="mrow tap' + (u ? '' : ' off') + '" data-act="openAch" data-v="' + esc(m[0]) + '"><span class="mtick">' + (u ? I.stack : lk) + '</span><span class="mtx"><b>' + esc(m[0]) + '</b>' + whatLine(m[0]) + '<span>' + (u ? unlockLine(m, st) : fmtMass(m[2] - g[2]) + ' to go') + '</span></span><span class="mw num">' + fmtMass(m[2]) + '</span><span class="rt">' + I.fwd + '</span></button>';
       });
       var left = ms.length - got - 1; if (left > 0) h += '<p class="hint mmore">…and ' + left + ' more after that, each heavier</p>';
       h += '</div></section>';
@@ -2352,23 +2352,6 @@
     return r;
   }
   var STAIR_TICKS = [['Panda', 0.1], ['Polar bear', 0.8], ['Elephant', 6], ['Humpback', 36], ['Blue whale', 146], ['Space station', 420], ['Saturn V', 2948], ['Titanic', 53150]];
-  function stairHTML(rows, maxKg, stars) {
-    var top = Math.max(5, Math.ceil(Math.log10(Math.max(maxKg, 1)))), lo = 1; // 10 kg up to the next power of ten
-    var pos = function (kg) { return Math.max(0, Math.min(1, (Math.log10(Math.max(kg, 10)) - lo) / (top - lo))); };
-    var ticks = STAIR_TICKS.filter(function (t) { return t[1] * 1000 <= Math.pow(10, top); });
-    while (ticks.length > 4) ticks = ticks.filter(function (t, i) { return i % 2 === 1; });
-    var h = '<div class="stair-axis" aria-hidden="true">' + ticks.map(function (t) { return '<span style="left:' + (pos(t[1] * 1000) * 100).toFixed(1) + '%">' + t[0] + '</span>'; }).join('') + '</div>' +
-      '<div class="stair"><div class="stair-grid" aria-hidden="true">' + ticks.map(function (t) { return '<i style="left:' + (pos(t[1] * 1000) * 100).toFixed(1) + '%"></i>'; }).join('') + '</div>';
-    rows.forEach(function (o) {
-      var t = o.kg / 1000, right = '';
-      if (o.tiers) { var tr = msTrack(o.tiers, t); right = (tr.passed ? 'Past ' + esc(msShort(tr.passed[0])) : '') + (tr.next ? '<br>Next: ' + (MS_GOT[tr.next[0]] ? '<b>' + esc(msShort(tr.next[0], true)) + '</b>' : '<b class="mys">???</b> ' + esc(msClue(tr.next))) + ' · <span class="nw">' + fmtMass(tr.next[2] - t) + ' to go</span>' : ''); }
-      else { var nr = msTrack(null, t, true).passed; right = nr ? 'More than ' + esc(msShort(nr[0])) : ''; }
-      var star = stars && o.best;
-      h += '<div class="stair-step"><div class="stair-bar" style="width:' + (pos(o.kg) * 100).toFixed(1) + '%"><b class="num">' + (star ? '<span class="star" aria-hidden="true">★</span>' : '') + fmtMass(t) + '</b></div>' +
-        '<div class="stair-meta"><span class="l"><span class="k">' + o.label + (star ? '<span class="sr-only">, your best ever</span>' : '') + '</span><span class="w">' + o.where + '</span></span><span class="r">' + right + '</span></div></div>';
-    });
-    return h + '</div>';
-  }
   function msShort(n, keepCase) { var t = n.replace(/ \([^)]*\)$/, ''); return keepCase ? t : msName(t); }
   function lensWhere(o, kind, st) {
     if (!o) return '';
@@ -2447,17 +2430,19 @@
     var h = '<section class="card bests"><div class="mhead"><h2 class="section-title">Your bests</h2><span class="hint">' + span + '</span></div>' +
       '';
     if (!r.n) return h + '<p class="hint">Nothing logged ' + (win === 'all' ? 'yet' : win === 'custom' ? 'in these dates' : 'this ' + R[4] + ' yet') + (exf ? ' for ' + esc(st.EX[exf].name) : '') + '.</p>' + msLink(st) + '</section>';
-    var rows = [];
-    if (r.rep) rows.push({ label: 'Heaviest rep', kg: r.rep.v, where: lensWhere(r.rep, 'rep', st), best: r.rep.v >= A.rep.v - 1e-9, tiers: MS_TIERS.Rep });
-    if (r.set) rows.push({ label: 'Biggest set', kg: r.set.v, where: lensWhere(r.set, 'set', st), best: r.set.v >= A.set.v - 1e-9, tiers: MS_TIERS.Set });
-    if (r.ex) rows.push({ label: exf ? 'Most in one session' : 'Biggest exercise', kg: r.ex.v, where: lensWhere(r.ex, 'ex', st), best: r.ex.v >= A.ex.v - 1e-9 });
-    if (r.sess && !exf) rows.push({ label: 'Biggest session', kg: r.sess.v, where: lensWhere(r.sess, 'sess', st), best: r.sess.v >= A.sess.v - 1e-9, tiers: MS_TIERS.Session });
-    if (r.total) rows.push({ label: win === 'all' ? 'All time' : 'Total', kg: r.total, where: r.n + (r.n === 1 ? ' session' : ' sessions') + ' · ' + r.sets + ' sets', tiers: win === 'all' && !exf ? MS_TIERS.All : null });
-    h += stairHTML(rows, Math.max(r.total, 1), win !== 'all') + '<p class="hint gnote">' + (win !== 'all' ? '★ marks a best ever. ' : '') + 'Each faint line is ten times the one before.</p>';
-    if (R[2]) {
-      var p = lensOf(st, R[2], R[3], exf), dlt = r.total - p.total;
-      h += '<div class="cmpline"><span>' + (win === 'custom' ? 'The same number of days before' : 'Same point last ' + R[4]) + '</span><span><b class="num">' + (p.total ? fmtMass(p.total / 1000) : 'Nothing logged') + '</b>' + (p.total ? ' · <span class="' + (dlt >= 0 ? 'up' : 'down') + ' num">' + (dlt >= 0 ? '↑ ' : '↓ ') + fmtMass(Math.abs(dlt) / 1000) + '</span>' : '') + '</span></div>';
+    var all = win === 'all', rows = [], add = function (label, v, a, where) { // a: your best ever, for a period
+      var ever = !all && a && v >= a - 1e-9; rows.push({ label: label, v: v, ref: all ? null : a, refLabel: 'Best ever ' + fmtMass(a / 1000), badge: ever ? '★ Best ever' : '', where: where }); };
+    if (r.rep) add('Heaviest rep', r.rep.v, A.rep && A.rep.v, lensWhere(r.rep, 'rep', st));
+    if (r.set) add('Biggest set', r.set.v, A.set && A.set.v, lensWhere(r.set, 'set', st));
+    if (r.ex) add(exf ? 'Most in one session' : 'Biggest exercise', r.ex.v, A.ex && A.ex.v, lensWhere(r.ex, 'ex', st));
+    if (r.sess && !exf) add('Biggest session', r.sess.v, A.sess && A.sess.v, lensWhere(r.sess, 'sess', st));
+    var p = R[2] ? lensOf(st, R[2], R[3], exf) : null, sameLbl = win === 'custom' ? 'The days before' : 'Same point last ' + R[4];
+    if (r.total) {
+      if (all || !p || !p.total) rows.push({ label: all ? 'All time' : 'Total', v: r.total, ref: null, where: plural(r.n, 'session') + ' · ' + r.sets + ' sets' + (p && !p.total ? ' · nothing in the ' + (win === 'custom' ? 'days before' : 'same stretch last ' + R[4]) : '') });
+      else { var dl = r.total - p.total, pc = Math.round(Math.abs(dl) / p.total * 100);
+        rows.push({ label: 'Total', v: r.total, ref: p.total, refLabel: sameLbl + ' ' + fmtMass(p.total / 1000), badge: dl > 0 ? '↑ ' + pc + '% on ' + (win === 'custom' ? 'the days before' : 'last ' + R[4]) : '', was: sameLbl.toLowerCase() + ' ' + fmtMass(p.total / 1000), where: plural(r.n, 'session') + ' · ' + r.sets + ' sets' }); }
     }
+    h += '<div class="recs">' + recsHTML(rows) + '</div>' + (all ? '' : '<p class="hint gnote">The line marks your best ever' + (p && p.total ? '; for the total, ' + sameLbl.toLowerCase() : '') + '.</p>');
     h += '<div class="counts"><div><span>Sessions</span><b class="num">' + r.n + '</b></div><div><span>Sets</span><b class="num">' + r.sets + '</b></div><div><span>Reps</span><b class="num">' + r.reps.toLocaleString('en-GB') + '</b></div><div><span>PRs</span><b class="num">' + r.prs + '</b></div></div>';
     return h + msLink(st) + '</section>';
   }
@@ -2512,19 +2497,71 @@
   }
   var MONTHS_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
   // A single session's own staircase, against all your sessions
-  function sessionStair(w, st) {
-    var EX = st.EX, A = lensOf(st, '0000-00-00', '9999-12-31', null);
-    var r = lensOf({ ws: [w], pr: st.pr, EX: EX }, '0000-00-00', '9999-12-31', null); // this session alone
-    if (!r.total) return '';
-    var rows = [];
-    if (r.rep) rows.push({ label: 'Heaviest rep', kg: r.rep.v, where: esc(EX[r.rep.e.ex].name) + ' <span class="nw">' + numFmt(r.rep.s.w) + ' kg' + (EX[r.rep.e.ex].hold === 'pair' ? ' × 2' : '') + '</span>', best: r.rep.v >= A.rep.v - 1e-9, tiers: MS_TIERS.Rep });
-    if (r.set) rows.push({ label: 'Biggest set', kg: r.set.v, where: esc(EX[r.set.e.ex].name) + ' <span class="nw">' + numFmt(r.set.s.w) + ' kg × ' + r.set.s.r + '</span>', best: r.set.v >= A.set.v - 1e-9, tiers: MS_TIERS.Set });
-    if (r.ex) rows.push({ label: 'Biggest exercise', kg: r.ex.v, where: esc(EX[r.ex.e.ex].name) + ', ' + r.ex.e.sets.length + ' sets', best: r.ex.v >= A.ex.v - 1e-9 });
-    rows.push({ label: 'Whole session', kg: r.total, where: r.sets + ' sets', best: r.total >= A.sess.v - 1e-9, tiers: MS_TIERS.Session });
-    return '<section class="card bests"><div class="mhead"><h2 class="section-title">This session’s bests</h2><span class="hint">against all your sessions</span></div>' + stairHTML(rows, r.total, true) +
-      '<p class="hint gnote">★ marks a best ever.</p></section>';
+  function recsHTML(rows) {
+    return rows.map(function (o) {
+      var v = o.v, ref = o.ref, top = Math.max(v, ref || 0) || 1, past = ref && v > ref + 1e-9;
+      if (!ref) return '<div class="rrow"><div class="rtop"><span class="k">' + o.label + '</span><b class="num rv">' + fmtMass(v / 1000) + '</b></div><span class="hint">' + o.where + '</span></div>';
+      return '<div class="rrow"><div class="rtop"><span class="k">' + o.label + '</span>' + (o.badge ? '<span class="newbest">' + o.badge + '</span>' : '<span class="hint">' + o.refLabel + '</span>') + '</div>' +
+        '<div class="rbar' + (o.badge ? ' best' : '') + '"><i style="width:' + (v / top * 100).toFixed(1) + '%"><b class="num">' + fmtMass(v / 1000) + '</b></i><s style="left:' + (ref / top * 100).toFixed(1) + '%" aria-hidden="true"></s></div>' +
+        '<span class="hint">' + o.where + (o.badge && o.was ? ' · ' + o.was : '') + '</span></div>';
+    }).join('');
   }
-
+  function sessRecords(w, st) {
+    var EX = st.EX, idx = st.ws.indexOf(w), before = idx > 0 ? st.ws.slice(0, idx) : [];
+    var r = lensOf({ ws: [w], pr: st.pr, EX: EX }, '0000-00-00', '9999-12-31', null); if (!r.total) return '';
+    var P = before.length ? lensOf({ ws: before, pr: st.pr, EX: EX }, '0000-00-00', '9999-12-31', null) : null;
+    var rows = [], add = function (label, v, pb, where) { var best = pb && v > pb + 1e-9; rows.push({ label: label, v: v, ref: pb || null, refLabel: pb ? 'Best ' + fmtMass(pb / 1000) : '', badge: best ? '★ New best' : '', was: pb ? 'was ' + fmtMass(pb / 1000) : '', where: where }); };
+    if (r.rep) add('Heaviest rep', r.rep.v, P && P.rep && P.rep.v, esc(EX[r.rep.e.ex].name) + ' ' + numFmt(r.rep.s.w) + ' kg' + (EX[r.rep.e.ex].hold === 'pair' ? ' × 2' : ''));
+    if (r.set) add('Biggest set', r.set.v, P && P.set && P.set.v, esc(EX[r.set.e.ex].name) + ' ' + numFmt(r.set.s.w) + ' kg × ' + r.set.s.r);
+    if (r.ex) add('Biggest exercise', r.ex.v, P && P.ex && P.ex.v, esc(EX[r.ex.e.ex].name) + ', ' + plural(r.ex.e.sets.length, 'set'));
+    add('Whole session', r.total, P && P.sess && P.sess.v, plural(r.sets, 'set'));
+    return '<section class="card recs"><div class="mhead"><h2 class="section-title">Records</h2><span class="hint">' + (P ? 'against your best before this' : 'your first session') + '</span></div>' + recsHTML(rows) +
+      (P ? '<p class="hint gnote">The line marks your best before this session.</p>' : '') + '</section>';
+  }
+  // ----- What a session unlocked: one card, on the done screen and on the session's page -----
+  function achCard(w, st, link) {
+    var got = sessionUnlocks(w, st), pas = sessionPassed(w, st, got).slice(0, 6); if (!got.length && !pas.length) return '';
+    var row = function (ic, soft, title, sub, name) {
+      var inner = '<span class="ic' + (soft ? ' soft' : '') + '">' + I[ic] + '</span><span class="t"><b>' + esc(title) + '</b><span>' + sub + '</span></span>';
+      return link && name ? '<button type="button" class="arow" data-act="openAch" data-v="' + esc(name) + '">' + inner + '<span class="rt">' + I.fwd + '</span></button>' : '<div class="arow">' + inner + '</div>';
+    };
+    var h = '<section class="card"><div class="mhead"><h2 class="section-title">Achievements</h2><span class="hint">' + (w.date === todayISO() ? 'today' : 'this session') + '</span></div><div class="unl alist">';
+    got.forEach(function (u) { h += row(u.ic, false, u.title, esc(u.line), u.tag ? u.unit : null); });
+    if (pas.length) h += '<p class="lbl asub">New on these lifts</p>' + pas.map(function (q) { var b = st.unlockBy[q.m[0]], bx = b && st.EX[b.ex]; return row('barbell', true, liftSay(st.EX[q.ex].name, q.m, true), esc(repWt(st.EX[q.ex], q.g.s)) + (bx ? ' · first on ' + esc(bx.name.toLowerCase()) + ', ' + fmtShort(b.w.date) : ''), q.m[0]); }).join('');
+    return h + '</div></section>';
+  }
+  // ----- An achievement's own page, like a session's: back, title, two tiles, then the sessions that did it -----
+  function viewAch(name, st) {
+    var m = MILESTONES.filter(function (q) { return q[0] === name; })[0]; if (!m) { gymOpen = null; return ''; }
+    var lift = m[1] === 'Rep', known = st.unlock[m[0]], b = st.unlockBy[m[0]];
+    var h = '<header class="head"><button type="button" class="iconbtn" data-act="closeSess" aria-label="Back">' + I.back + '</button>' +
+      '<div class="head-titles grow"><span class="eyebrow">' + (known ? (lift ? 'Lift' : 'Total') + ' achievement' : 'Locked ' + (lift ? 'lift' : 'total') + ' achievement') + ' · ' + (lift ? kgTxt(m[2] * 1000) : fmtMass(m[2])) + '</span><h1 class="brand">' + (known ? esc(m[0]) : '???') + '</h1><span class="hint ach-what">' + esc(known ? (MS_WHAT[m[0]] || '') : msClue(m).charAt(0).toUpperCase() + msClue(m).slice(1)) + '</span></div></header>';
+    var tile = function (k, v, sub) { return '<div class="tile"><span class="k">' + k + '</span><span class="v num">' + v + '</span><span class="s">' + sub + '</span></div>'; };
+    var sessRow = function (w, title, tag, sub) { return '<button type="button" class="sess" data-act="openSess" data-id="' + esc(w.id) + '"><span class="badge">' + esc(w.label || w.workout || '•') + '</span><span class="mid"><b>' + esc(title) + (tag ? '<span class="prtag">' + tag + '</span>' : '') + '</b><span>' + sub + '</span></span><span class="rt num">' + I.fwd + '</span></button>'; };
+    var ids = Object.keys(st.lift).filter(function (id) { return st.EX[id]; });
+    if (lift && known) {
+      var did = ids.filter(function (id) { return st.lift[id].got[m[0]]; }).map(function (id) { return { id: id, g: st.lift[id].got[m[0]] }; });
+      did.sort(function (a, c) { return st.ws.indexOf(c.g.w) - st.ws.indexOf(a.g.w); }); // newest first, like History
+      h += '<div class="grid2">' + tile('Weight', kgTxt(m[2] * 1000), 'in one rep') + tile('Lifted on', plural(did.length, 'exercise'), 'first ' + fmtShort(b.w.date)) + '</div>';
+      h += '<section class="card"><div class="mhead"><h2 class="section-title">Lifts that did it</h2><span class="hint">newest first</span></div>' +
+        did.map(function (d) { return sessRow(d.g.w, st.EX[d.id].name, d.g.w === b.w && d.id === b.ex ? 'First' : '', fmtDay(d.g.w.date, true) + ' · ' + esc(repWt(st.EX[d.id], d.g.s))); }).join('') + '</section>';
+    } else if (lift) {
+      var close = ids.filter(function (id) { return st.lift[id].best > 0; }).sort(function (a, c) { return st.lift[c].best - st.lift[a].best; }).slice(0, 3);
+      h += '<div class="grid2">' + tile('Weight', kgTxt(m[2] * 1000), 'in one rep') + tile('Lifted on', 'Nothing yet', 'one rep of any lift unlocks it') + '</div>';
+      if (close.length) h += '<section class="card"><div class="mhead"><h2 class="section-title">Closest lifts</h2></div>' + close.map(function (id) {
+        return '<button type="button" class="sess wrap" data-act="openEx" data-id="' + esc(id) + '"><span class="badge">' + I.barbell + '</span><span class="mid"><b>' + esc(st.EX[id].name) + '</b><span>' + liftGap(st, id, m[2] * 1000).replace(/<\/?b[^>]*>/g, '') + '</span></span><span class="rt">' + I.fwd + '</span></button>';
+      }).join('') + '</section>';
+    } else if (known) {
+      var tot = 0, then = 0; st.ws.forEach(function (w) { tot += sessKg(w, st.EX) / 1000; if (w === b.w) then = tot; });
+      h += '<div class="grid2">' + tile('Weight', fmtMass(m[2]), 'all-time total') + tile('Your total', fmtMass(st.total), fmtMass(then) + ' when you passed it') + '</div>';
+      h += '<section class="card"><div class="mhead"><h2 class="section-title">The session that did it</h2></div>' + sessRow(b.w, fmtDay(b.w.date, true), '', esc(wTitle(b.w)) + ' · took you to ' + fmtMass(then)) + '</section>';
+    } else {
+      var pc = Math.max(0, Math.min(1, st.total / m[2]));
+      h += '<div class="grid2">' + tile('Weight', fmtMass(m[2]), 'all-time total') + tile('Your total', fmtMass(st.total), fmtMass(m[2] - st.total) + ' to go') + '</div>' +
+        '<section class="card"><div class="mhead"><h2 class="section-title">Progress</h2><span class="hint num">' + Math.round(pc * 100) + '%</span></div>' + progressBar(pc, 0, 1) + '<p class="hint">' + fmtOf(st.total, m[2]) + ' · ' + fmtMass(m[2] - st.total) + ' to go</p></section>';
+    }
+    return h;
+  }
   // ----- Gym screens -----
   var gymOpen = null, gymStack = []; // what's open on the Gym page, and the way back (exercise → session → back to the exercise)
   function gymPush(open) { gymStack.push({ open: gymOpen, y: window.scrollY, from: open }); gymOpen = open; render(); window.scrollTo(0, 0); }
@@ -2534,6 +2571,7 @@
     if (T && T.active) return viewLive(T.active);
     if (T && T.justDone) { var jd = T.workouts.filter(function (x) { return x.id === T.justDone; })[0]; if (jd) return viewDone(jd, gymStats()); T.justDone = null; }
     if (gymOpen === 'milestones' && T && T.workouts.length) return viewMilestones(gymStats());
+    if (gymOpen && gymOpen.indexOf('ach:') === 0 && T) return viewAch(gymOpen.slice(4), gymStats());
     if (gymOpen && T && gymOpen.indexOf('ex:') !== 0) { var w = T.workouts.filter(function (x) { return x.id === gymOpen; })[0]; if (w) return viewSession(w, gymStats()); gymOpen = null; }
     if (!T || (!T.started && !T.workouts.length)) {
       return homeHeader() + '<section class="soon"><span class="soon-icon">' + I.dumbbell + '</span><h2 class="t-title">Your gym log</h2>' +
@@ -2745,7 +2783,7 @@
       '<div class="tile"><span class="k">Records</span><span class="v num">' + (nPr ? nPr + (nPr === 1 ? ' PR' : ' PRs') : 'None') + '</span><span class="s">' + (nPr ? 'beat your previous best' : 'no new bests this time') + '</span></div></div>';
     if (w.partial) h += '<p class="snote">Only your best sets were recorded for this session.</p>';
     if (w.note) h += '<p class="snote">' + esc(w.note) + '</p>';
-    if (st && !w.partial) h += sessionStair(w, st);
+    if (st && !w.partial) h += achCard(w, st, true) + sessRecords(w, st);
     var prev = w.start || null, timed = false, prevSet = null;
     // Sets logged live carry the real rest (stored on the set before it) and how long the set took
     var live = w.entries.some(function (e) { return e.sets.some(function (s) { return s.rest != null || s.setTime != null; }); });
@@ -3308,13 +3346,8 @@
         h += '<div class="rec"><b>' + esc(o.x.name) + '</b><span class="r num">' + (body ? o.s.r : f1(e1(o.s.w, o.s.r))) + '</span><span class="hint num">' + (body ? setText(o.x, o.s) : numFmt(o.s.w) + ' kg × ' + o.s.r) + (o.n > 1 ? ' · beat it ' + o.n + ' times' : '') + '</span><span class="hint rd">' + (body ? 'reps, ' + esc(repWhat(o.x, o.s)) : 'e1RM, kg') + '</span></div>'; });
       h += '</div></section>';
     }
-    var got = sessionUnlocks(w, st), pas = sessionPassed(w, st, got).slice(0, 6);
-    var KW = { Rep: 'Heaviest rep', Set: 'Biggest set', Session: 'Most in one session', All: 'All time on this lift' };
-    if (got.length) h += '<section class="card"><div class="mhead"><h2 class="section-title">Unlocked ' + (w.date === todayISO() ? 'today' : 'this session') + '</h2><span class="hint">' + got.length + '</span></div><div class="unl">' +
-      got.map(function (u) { return '<div><span class="ic">' + I[u.ic] + '</span><span class="t"><b>' + esc(u.title) + '</b><span>' + esc(u.line) + '</span></span></div>'; }).join('') + '</div></section>';
-    if (pas.length) h += '<section class="card"><div class="mhead"><h2 class="section-title">New on these lifts</h2><span class="hint">already unlocked elsewhere</span></div><div class="unl">' +
-      pas.map(function (q) { var b = st.unlockBy[q.m[0]], bx = b && st.EX[b.ex]; return '<div><span class="ic soft">' + I.barbell + '</span><span class="t"><b>' + esc(liftSay(st.EX[q.ex].name, q.m)) + '</b><span>' + esc(st.EX[q.ex].name) + ' · ' + repWt(st.EX[q.ex], q.g.s) + (bx ? ' · first on ' + esc(bx.name.toLowerCase()) + ', ' + fmtShort(b.w.date) : '') + '</span></span></div>'; }).join('') + '</div></section>';
-    h += sessionStair(w, st);
+    var got = sessionUnlocks(w, st);
+    h += achCard(w, st, false) + sessRecords(w, st);
     h += '<section class="card"><div class="mhead"><h2 class="section-title">How it felt</h2><span class="hint">optional</span></div><textarea class="setnote" data-change="sessNote" data-id="' + esc(w.id) + '" rows="3" placeholder="A note for the whole session">' + esc(w.note || '') + '</textarea></section>' +
       shareRow(w) + freeCard(w) + backupCard(w) + '<button type="button" class="btn" data-act="doneOk">Done</button>';
     var rv = training().reveal;
@@ -3585,7 +3618,8 @@
     },
     gymFresh: function () { training().started = true; save(); render(); },
     openSess: function (el) { gymPush(el.dataset.id); },
-    closeSess: function () { var id = gymOpen, back = gymStack.pop() || { open: null, y: 0 }; gymOpen = back.open; render(); window.scrollTo(0, back.y); var b = document.querySelector(id && id.indexOf('ex:') === 0 ? '[data-act=openEx][data-id="' + id.slice(3) + '"]' : '[data-act=openSess][data-id="' + id + '"]'); if (b) b.focus({ preventScroll: true }); },
+    openAch: function (el) { gymPush('ach:' + el.dataset.v); },
+    closeSess: function () { var id = gymOpen, back = gymStack.pop() || { open: null, y: 0 }; gymOpen = back.open; render(); window.scrollTo(0, back.y); var b = document.querySelector(id && id.indexOf('ex:') === 0 ? '[data-act=openEx][data-id="' + id.slice(3) + '"]' : id && id.indexOf('ach:') === 0 ? '[data-act=openAch][data-v="' + id.slice(4).replace(/"/g, '\\"') + '"]' : '[data-act=openSess][data-id="' + id + '"]'); if (b) b.focus({ preventScroll: true }); },
     section: function (el) { gymOpen = null; gymStack = []; S.ui.section = el.dataset.v; save(); render(); window.scrollTo(0, 0); var b = document.querySelector('.head-btns [data-act=section]'); if (b) b.focus({ preventScroll: true }); },
     gym: function (el) { S.gym = el.dataset.v === '1'; if (!S.gym) S.ui.section = 'weight'; save(); render(); },
     tol: function (el) { S.profile.tol = +el.dataset.v; save(); render(); },
