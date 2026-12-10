@@ -1115,3 +1115,13 @@ button.arow { cursor: pointer; }
 .recs .rbar s { z-index: 0; position: absolute; top: -7px; bottom: -7px; width: 2px; margin-left: -1px; background: var(--text); border-radius: 1px; }
 .recs .rtop .rv { font-family: var(--font-display); font-size: 1.25rem; }
 .bests .recs .rrow:first-child { border-top: none; padding-top: 0; }
+/* new on these lifts: one row per lift, objects as chips (2.45) */
+.unl > .lrow3 { align-items: flex-start; }
+.lrow3 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.chip { flex: none; display: inline-flex; flex-direction: row; align-items: center; height: 30px; padding: 0 12px; border-radius: 999px; border: none; background: var(--raised); color: var(--text); font: inherit; font-size: var(--fs-small); font-weight: 600; white-space: nowrap; }
+button.chip { cursor: pointer; }
+.chip .cv { font-style: normal; margin-left: 6px; color: var(--muted); font-weight: 400; }
+.chip.morebtn { background: none; color: var(--accent); padding: 0 6px; }
+.chips .chip.more { display: none; }
+.chips.open .chip.more { display: inline-flex; }
+.alist .asub { margin: var(--s4) 0 var(--s1); } .alist .asub + .arow { border-top: none; padding-top: 4px; }

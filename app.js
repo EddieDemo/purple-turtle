@@ -4,7 +4,7 @@
   'use strict';
 
   var KEY = 'purpleturtle.v1'; // kept from the app's old name so existing weigh-ins carry over
-  var VERSION = '2.44';
+  var VERSION = '2.45';
   var LB = 0.45359237;          // kg per lb
   var KCAL_PER_KG = 7700;       // approx. energy in 1 kg of body-weight change
   var ALPHA = 0.1;
@@ -2173,6 +2173,15 @@
     return { best: best, passed: passed, first: first };
   }
   // Milestones a lift passed in this session that you'd already unlocked with another lift (shown on the Done screen)
+  function sessionNewOnLifts(w, st) {
+    var out = [];
+    w.entries.forEach(function (e) {
+      var LS = st.lift[e.ex]; if (!LS || out.some(function (q) { return q.ex === e.ex; })) return;
+      var items = LIFT_MS.filter(function (m) { var g = LS.got[m[0]], b = st.unlockBy[m[0]]; return g && g.w.id === w.id && b && b.w.id !== w.id; }).reverse();
+      if (items.length) out.push({ ex: e.ex, g: LS.got[items[0][0]], items: items });
+    });
+    return out;
+  }
   function sessionPassed(w, st, unl) {
     var out = [];
     w.entries.forEach(function (e) {
@@ -2520,14 +2529,18 @@
   }
   // ----- What a session unlocked: one card, on the done screen and on the session's page -----
   function achCard(w, st, link) {
-    var got = sessionUnlocks(w, st), pas = sessionPassed(w, st, got).slice(0, 6); if (!got.length && !pas.length) return '';
+    var got = sessionUnlocks(w, st), pas = sessionNewOnLifts(w, st); if (!got.length && !pas.length) return '';
     var row = function (ic, soft, title, sub, name) {
       var inner = '<span class="ic' + (soft ? ' soft' : '') + '">' + I[ic] + '</span><span class="t"><b>' + esc(title) + '</b><span>' + sub + '</span></span>';
       return link && name ? '<button type="button" class="arow" data-act="openAch" data-v="' + esc(name) + '">' + inner + '<span class="rt">' + I.fwd + '</span></button>' : '<div class="arow">' + inner + '</div>';
     };
     var h = '<section class="card"><div class="mhead"><h2 class="section-title">Achievements</h2><span class="hint">' + (w.date === todayISO() ? 'today' : 'this session') + '</span></div><div class="unl alist">';
     got.forEach(function (u) { h += row(u.ic, false, u.title, esc(u.line), u.tag ? u.unit : null); });
-    if (pas.length) h += '<p class="lbl asub">New on these lifts</p>' + pas.map(function (q) { var b = st.unlockBy[q.m[0]], bx = b && st.EX[b.ex]; return row('barbell', true, liftSay(st.EX[q.ex].name, q.m, true), esc(repWt(st.EX[q.ex], q.g.s)) + (bx ? ' · first on ' + esc(bx.name.toLowerCase()) + ', ' + fmtShort(b.w.date) : ''), q.m[0]); }).join('');
+    if (pas.length) h += '<p class="lbl asub">New on these lifts</p>' + pas.map(function (q) { // one row per lift, every object as a chip, heaviest first
+      var x = st.EX[q.ex], show = 5, chip = function (m, k) { var n = esc(msShort(m[0], true)); return link ? '<button type="button" class="chip' + (k >= show ? ' more' : '') + '" data-act="openAch" data-v="' + esc(m[0]) + '">' + n + '<i class="cv" aria-hidden="true">›</i></button>' : '<span class="chip' + (k >= show ? ' more' : '') + '">' + n + '</span>'; };
+      return '<div class="arow lrow3"><span class="ic soft">' + I.barbell + '</span><span class="t"><b>' + esc(x.name) + '</b><span>' + esc(repWt(x, q.g.s)) + ' · already earned on other lifts</span>' +
+        '<span class="chips">' + q.items.map(chip).join('') + (q.items.length > show ? '<button type="button" class="chip morebtn" data-act="chipsMore">+' + (q.items.length - show) + ' more</button>' : '') + '</span></span></div>';
+    }).join('');
     return h + '</div></section>';
   }
   // ----- An achievement's own page, like a session's: back, title, two tiles, then the sessions that did it -----
@@ -3618,6 +3631,7 @@
     },
     gymFresh: function () { training().started = true; save(); render(); },
     openSess: function (el) { gymPush(el.dataset.id); },
+    chipsMore: function (el) { var c = el.closest('.chips'); if (c) c.classList.add('open'); el.remove(); },
     openAch: function (el) { gymPush('ach:' + el.dataset.v); },
     closeSess: function () { var id = gymOpen, back = gymStack.pop() || { open: null, y: 0 }; gymOpen = back.open; render(); window.scrollTo(0, back.y); var b = document.querySelector(id && id.indexOf('ex:') === 0 ? '[data-act=openEx][data-id="' + id.slice(3) + '"]' : id && id.indexOf('ach:') === 0 ? '[data-act=openAch][data-v="' + id.slice(4).replace(/"/g, '\\"') + '"]' : '[data-act=openSess][data-id="' + id + '"]'); if (b) b.focus({ preventScroll: true }); },
     section: function (el) { gymOpen = null; gymStack = []; S.ui.section = el.dataset.v; save(); render(); window.scrollTo(0, 0); var b = document.querySelector('.head-btns [data-act=section]'); if (b) b.focus({ preventScroll: true }); },
