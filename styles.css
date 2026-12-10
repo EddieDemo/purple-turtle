@@ -1016,3 +1016,43 @@ p, li, .hint, .ghero-say, .mtx span, .explain, .newunit span, .alldone, .sheet-b
 .xsheet input[type=number]::-webkit-inner-spin-button, .xsheet input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 .xsheet input[type=number] { -moz-appearance: textfield; }
 .startc-alt { gap: 0; margin-top: calc(-1 * var(--s2)); }
+
+/* Lift milestones (2.41) */
+.mtx .routes { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.mtx .routes i { font-style: normal; font-size: var(--fs-small); line-height: 1; padding: 5px 8px; border-radius: 999px; background: var(--tint); color: var(--tint-text); white-space: nowrap; }
+.lifted { display: flex; flex-direction: column; }
+.lrow2 { display: flex; flex-direction: column; gap: 6px; padding: var(--s3) 0; border: none; border-top: 1px solid var(--line); background: transparent; color: var(--text); text-align: left; font: inherit; }
+.lrow2:first-child { border-top: none; }
+.lrow2 .ln { display: flex; flex-direction: column; gap: 2px; }
+.lrow2 .mbar { width: 100%; }
+/* achievements: icon by kind, clearer pop-up (2.41) */
+.mtick svg rect { fill: none; }
+.reveal .k { display: inline-flex; align-items: center; gap: 8px; }
+.reveal .k .tagp, .tagp { font-weight: 700; font-size: 0.6875rem; letter-spacing: 0.04em; text-transform: uppercase; padding: 3px 7px; border-radius: 6px; background: var(--tint); color: var(--tint-text); }
+.reveal .big.t-total { background: var(--raised); color: var(--text); }
+.reveal .lead { color: var(--text); font-size: 1.0625rem; margin-top: var(--s1); }
+.reveal h2 + .what, .reveal .what { color: var(--soft); }
+.reveal .facts { display: flex; gap: var(--s2); width: 100%; margin-top: var(--s1); }
+.reveal .facts span { flex: 1; display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: 14px; background: var(--raised); }
+.reveal .facts i { font-style: normal; font-size: var(--fs-small); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.reveal .facts b { font-size: 1.125rem; }
+.eyebrow.ic-eb { display: inline-flex; align-items: center; gap: 6px; }
+.eyebrow.ic-eb svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.unl .ic.soft { background: var(--raised); color: var(--soft); }
+.reveal .kx { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; color: var(--text); margin-top: -6px; }
+/* achievement pop-up (2.41) */
+.reveal .rc.ach { gap: 0; }
+.ach .badgei { width: 84px; height: 84px; border-radius: 26px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; background: var(--tint); color: var(--tint-text); }
+.ach .badgei svg { width: 40px; height: 40px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.ach .badgei b { font-size: 0.6875rem; letter-spacing: .08em; text-transform: uppercase; font-weight: 700; line-height: 1; }
+.ach .badgei.t-total { background: var(--raised); color: var(--text); }
+.ach .ex { margin-top: 14px; font-size: var(--fs-small); font-weight: 600; color: var(--soft); }
+.reveal .ach h2 { margin-top: 6px; font-size: 1.75rem; line-height: 2.125rem; font-weight: 600; text-wrap: balance; }
+.ach h2 em { font-style: normal; color: var(--accent); font-weight: 800; }
+.reveal .ach .what { margin-top: 8px; color: var(--muted); font-weight: 400; font-size: var(--fs-small); line-height: var(--lh-small); }
+.ach .facts { display: flex; gap: 8px; width: 100%; margin-top: 20px; }
+.ach .facts span { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: 14px; background: var(--raised); }
+.ach .facts i { font-style: normal; font-size: var(--fs-small); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ach .facts b { font-size: 1.125rem; }
+.ach .ulink { margin-top: 14px; padding: 6px 0; border: none; background: none; font: inherit; font-size: var(--fs-small); font-weight: 600; color: var(--accent); }
+.ach p.ulink { color: var(--soft); }

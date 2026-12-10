@@ -4,7 +4,7 @@
   'use strict';
 
   var KEY = 'purpleturtle.v1'; // kept from the app's old name so existing weigh-ins carry over
-  var VERSION = '2.40';
+  var VERSION = '2.41';
   var LB = 0.45359237;          // kg per lb
   var KCAL_PER_KG = 7700;       // approx. energy in 1 kg of body-weight change
   var ALPHA = 0.1;
@@ -208,6 +208,8 @@
     fwd: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>',
     down: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>',
     medal: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="14" r="6"/><path d="M8.5 3h7l-2 5.5h-3z"/><path d="M12 11.5l.9 1.8 2 .3-1.5 1.4.4 2-1.8-1-1.8 1 .4-2-1.5-1.4 2-.3z"/></svg>',
+    barbell: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12h19"/><rect x="5" y="6.5" width="3" height="11" rx="1"/><rect x="16" y="6.5" width="3" height="11" rx="1"/><path d="M3 9.5v5M21 9.5v5"/></svg>',
+    stack: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="15.5" width="16" height="4" rx="2"/><rect x="6" y="10.5" width="12" height="4" rx="2"/><rect x="8" y="5.5" width="8" height="4" rx="2"/></svg>',
     trophy: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4h8v5a4 4 0 0 1-8 0V4zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8.5 20h7M10 17h4"/></svg>',
     check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>',
     scale: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="M8.5 8.5a5 5 0 0 1 7 0"/><path d="M12 9.5l1.2-1.6"/></svg>',
@@ -1359,7 +1361,7 @@
       (S.gym ? '<div class="group"><span class="lbl">Strength levels: compare against</span>' + seg('gymStd', [['m', 'Men’s'], ['f', 'Women’s'], ['off', 'Off']], stdOn() ? S.gymStd : 'off', true) +
         '<p class="hint">Levels for squat, bench and deadlift from Strength Level’s tables for lifters your weight: Beginner is stronger than 5% of lifters, Novice 20%, Intermediate 50%, Advanced 80%, Elite 95%. Men’s and women’s tables differ.</p></div>' : '') +
       (S.gym ? '<div class="group"><div class="lrow"><span class="lbl">Count bodyweight exercises</span>' + seg('gymBody', [['0', 'Off'], ['1', 'On']], S.gymBody ? '1' : '0') + '</div>' +
-        '<p class="hint">Adds your bodyweight × reps for pull-ups and other bodyweight exercises to weight lifted and milestones, using your trend weight that day. Band help can’t be measured, so banded sets count as full bodyweight.</p></div>' : '') +
+        '<p class="hint">Adds your bodyweight × reps for pull-ups and other bodyweight exercises to weight lifted and Total achievements, using your trend weight that day. Band help can’t be measured, so banded sets count as full bodyweight.</p></div>' : '') +
       (S.gym ? '<div class="group">' + gymFileBtn('Import workouts', 'btn secondary') + '<p class="hint">' + (hasWorkouts() ? S.training.workouts.length + ' workouts so far. ' : '') + 'Add sessions from Gym Log or a workout history file. Sessions you already have are skipped.</p></div>' : '') + '</section>';
     if (S.gym) h += unitsCard();
     h += '<section class="card"><h2 class="section-title">Goal</h2>' + seg('goal', [['lose', 'Lose'], ['maintain', 'Maintain'], ['gain', 'Gain'], ['track', 'Track']], p.goal, true);
@@ -1716,10 +1718,29 @@
   var MS_CAT = {"Pikachu": "Pokémon", "Gengar": "Pokémon", "Lucario": "Pokémon", "Blastoise": "Pokémon", "Charizard": "Pokémon", "Mewtwo": "Pokémon", "Machamp": "Pokémon", "Lapras": "Pokémon", "Gyarados": "Pokémon", "Golem": "Pokémon", "Steelix": "Pokémon", "Snorlax": "Pokémon", "Celesteela (heaviest Pokémon)": "Pokémon", "A male Labrador": "Nature", "A giant panda": "Nature", "A silverback gorilla": "Nature", "A male Bengal tiger": "Nature", "A blue whale's heart": "Nature", "A big male polar bear": "Nature", "A big bull walrus": "Nature", "A hippo (average male)": "Nature", "A male white rhino": "Nature", "A blue whale's tongue": "Nature", "An African elephant (bull)": "Nature", "A humpback whale": "Nature", "A blue whale": "Nature", "Pando, the heaviest living thing": "Nature", "T. rex (Sue or Scotty)": "Prehistoric", "Argentinosaurus (biggest dinosaur)": "Prehistoric", "Megalodon": "Prehistoric", "Captain America's shield": "Film, TV & comics", "Mjölnir (Thor's hammer)": "Film, TV & comics", "The Hulk": "Film, TV & comics", "The Batmobile (Tumbler)": "Film, TV & comics", "Jaws": "Film, TV & comics", "Optimus Prime (2007 film)": "Film, TV & comics", "Smaug (book-sized)": "Fantasy", "The RX-78-2 Gundam (fully armed)": "Film, TV & comics", "The Hogwarts Express (engine and tender)": "Film, TV & comics", "King Kong (Kong: Skull Island)": "Film, TV & comics", "Thunderbird 2": "Film, TV & comics", "Evangelion Unit-01": "Film, TV & comics", "Gipsy Danger (Pacific Rim)": "Film, TV & comics", "Godzilla (2014)": "Film, TV & comics", "USS Enterprise (NCC-1701)": "Sci-fi", "USS Enterprise-D": "Sci-fi", "The Death Star": "Sci-fi", "The six Friends": "Film, TV & comics", "OSIRIS-REx's whole Bennu sample": "Space", "All the Moon rock Apollo brought back": "Space", "Biggest piece of the Chelyabinsk meteor": "Space", "The Apollo moon buggy": "Space", "The Curiosity Mars rover": "Space", "The Hubble Space Telescope": "Space", "The Willamette meteorite": "Space", "The Ahnighito meteorite": "Space", "The Hoba meteorite (biggest ever found)": "Space", "The International Space Station": "Space", "A Saturn V, fully fuelled": "Space", "Every Saturn V ever launched (13)": "Space", "Starship, fully fuelled": "Space", "Every Space Shuttle launch (135)": "Space", "The asteroid Bennu": "Space", "A DeLorean": "Machines", "Every DeLorean ever made (~9,000)": "Machines", "A classic Mini (1959)": "Machines", "A Formula 1 car (2026)": "Machines", "A Spitfire Mk IX, ready to fly": "Machines", "A Routemaster bus": "Machines", "Concorde at take-off": "Machines", "Every Concorde ever built (20)": "Machines", "A Typhoon-class submarine": "Machines", "The Titanic": "Machines", "The Titanic's main anchor": "Machines", "A Nimitz-class supercarrier": "Machines", "A top-division sumo wrestler": "Strength & things", "The smaller Dinnie Stone": "Strength & things", "Both Dinnie Stones": "Strength & things", "Eddie Hall's 500 kg deadlift": "Strength & things", "The deadlift world record": "Strength & things", "A Steinway concert grand piano": "Strength & things", "Big Ben (the Great Bell)": "Strength & things", "All the gold ever mined": "Strength & things", "Velociraptor": "Prehistoric", "A suit of D&D plate armour": "Fantasy", "R2-D2": "Sci-fi", "Sonic the Hedgehog": "Games", "Mario": "Games", "Data (Star Trek)": "Sci-fi", "Darth Vader (in his armour)": "Sci-fi", "Wario": "Games", "The most the Gravity Gun can lift": "Games", "Big the Cat": "Games", "A Spartan in Mjolnir armour (Halo)": "Games", "An owlbear (D&D)": "Fantasy", "Grond, the battering ram (film prop)": "Fantasy", "Jabba the Hutt": "Sci-fi", "A Stegosaurus ('Sophie')": "Prehistoric", "A mimic (D&D)": "Fantasy", "A Warthog (Halo)": "Games", "E-123 Omega (Sonic)": "Games", "A gelatinous cube (D&D)": "Fantasy", "Spinosaurus": "Prehistoric", "Bowser": "Games", "Triceratops": "Prehistoric", "A purple worm (D&D)": "Fantasy", "Brachiosaurus (the Berlin skeleton)": "Prehistoric", "The oak above Bag End (film set)": "Fantasy", "The heaviest thing Half-Life 2's physics allows": "Games", "Patagotitan": "Prehistoric", "A Scorpion tank (Halo)": "Games", "The Ares IV (Star Trek: Voyager)": "Sci-fi", "The Tarrasque (D&D)": "Fantasy", "A Pelican dropship (Halo)": "Games", "A Scarab (Halo 3)": "Games", "Smaug's hoard": "Fantasy", "USS Defiant": "Sci-fi", "USS Voyager": "Sci-fi", "USS Enterprise-E": "Sci-fi", "The UNSC Infinity (Halo)": "Games"};
   var MS_WHAT = {"OSIRIS-REx's whole Bennu sample": "Real: asteroid dust brought back by a NASA spacecraft", "Captain America's shield": "Marvel (comics and films): a superhero's shield", "Pikachu": "Pokémon (video games and cartoons): an electric mouse", "Velociraptor": "Real: a dinosaur", "Mjölnir (Thor's hammer)": "Marvel (comics and films): Thor's magic hammer", "A suit of D&D plate armour": "Dungeons & Dragons (tabletop role-playing game): heavy armour", "R2-D2": "Star Wars (films): a little robot droid", "A male Labrador": "Real: a dog breed", "Sonic the Hedgehog": "Sonic the Hedgehog (Sega video games): the hero", "Gengar": "Pokémon (video games and cartoons): a ghost", "Lucario": "Pokémon (video games and cartoons): a fighting jackal", "Mario": "Super Mario (Nintendo video games): the hero", "Blastoise": "Pokémon (video games and cartoons): a giant turtle with water cannons", "Charizard": "Pokémon (video games and cartoons): a fire-breathing dragon", "A giant panda": "Real: an animal", "Data (Star Trek)": "Star Trek: The Next Generation (TV): an android officer", "Darth Vader (in his armour)": "Star Wars (films): the villain", "Mewtwo": "Pokémon (video games and cartoons): a legendary made in a lab", "Machamp": "Pokémon (video games and cartoons): a four-armed wrestler", "Wario": "Super Mario (Nintendo video games): Mario's greedy rival", "The smaller Dinnie Stone": "Real: a Scottish lifting stone", "A top-division sumo wrestler": "Real: an athlete", "A silverback gorilla": "Real: an animal", "A blue whale's heart": "Real: an animal's heart", "A male Bengal tiger": "Real: an animal", "The Apollo moon buggy": "Real: a NASA vehicle", "Lapras": "Pokémon (video games and cartoons): a sea creature you can ride", "Gyarados": "Pokémon (video games and cartoons): a sea serpent", "The most the Gravity Gun can lift": "Half-Life 2 (PC video game): a sci-fi weapon", "Big the Cat": "Sonic the Hedgehog (Sega video games): a giant cat", "Golem": "Pokémon (video games and cartoons): a living boulder", "Both Dinnie Stones": "Real: a pair of Scottish lifting stones", "All the Moon rock Apollo brought back": "Real: Moon samples from NASA's Apollo missions", "The six Friends": "Real: the cast of the sitcom Friends", "Steelix": "Pokémon (video games and cartoons): a steel snake", "A Spartan in Mjolnir armour (Halo)": "Halo (Xbox video games): a super-soldier", "Snorlax": "Pokémon (video games and cartoons): a sleepy giant", "A Steinway concert grand piano": "Real: a concert piano", "Eddie Hall's 500 kg deadlift": "Real: a strongman record", "The deadlift world record": "Real: a powerlifting record", "The Hulk": "Marvel (comics and films): a superhero", "Biggest piece of the Chelyabinsk meteor": "Real: a meteorite", "A classic Mini (1959)": "Real: a car", "An owlbear (D&D)": "Dungeons & Dragons (tabletop role-playing game): a monster", "A Formula 1 car (2026)": "Real: a racing car", "A big male polar bear": "Real: an animal", "The Curiosity Mars rover": "Real: a NASA Mars rover", "Celesteela (heaviest Pokémon)": "Pokémon (video games and cartoons): an alien from space", "Grond, the battering ram (film prop)": "The Lord of the Rings (films): a real prop battering ram", "E-123 Omega (Sonic)": "Sonic the Hedgehog (Sega video games): a robot", "A DeLorean": "Real: a car (Back to the Future's time machine)", "Jabba the Hutt": "Star Wars (films): a crime boss", "A hippo (average male)": "Real: an animal", "A Stegosaurus ('Sophie')": "Real: a dinosaur", "A big bull walrus": "Real: an animal", "A mimic (D&D)": "Dungeons & Dragons (tabletop role-playing game): a monster", "A male white rhino": "Real: an animal", "The Batmobile (Tumbler)": "Batman (DC comics and films): Batman's car", "A Warthog (Halo)": "Halo (Xbox video games): an armed jeep", "Jaws": "Jaws (1975 film): a great white shark", "A Spitfire Mk IX, ready to fly": "Real: a Second World War fighter plane", "A blue whale's tongue": "Real: an animal's tongue", "Optimus Prime (2007 film)": "Transformers (films and toys): a robot hero", "An African elephant (bull)": "Real: an animal", "A gelatinous cube (D&D)": "Dungeons & Dragons (tabletop role-playing game): a monster", "Spinosaurus": "Real: a dinosaur", "A Routemaster bus": "Real: a London bus", "T. rex (Sue or Scotty)": "Real: a dinosaur", "Bowser": "Super Mario (Nintendo video games): the villain", "The Hubble Space Telescope": "Real: a space telescope", "Triceratops": "Real: a dinosaur", "Big Ben (the Great Bell)": "Real: a bell", "The Willamette meteorite": "Real: a meteorite", "Smaug (book-sized)": "The Hobbit (book and films): a dragon", "The Titanic's main anchor": "Real: a ship's anchor", "A purple worm (D&D)": "Dungeons & Dragons (tabletop role-playing game): a monster", "Brachiosaurus (the Berlin skeleton)": "Real: a dinosaur", "The oak above Bag End (film set)": "The Lord of the Rings (films): a real tree on the Hobbiton set", "The Ahnighito meteorite": "Real: a meteorite", "A humpback whale": "Real: an animal", "The heaviest thing Half-Life 2's physics allows": "Half-Life 2 (PC video game): a game-engine limit", "Patagotitan": "Real: a dinosaur", "The RX-78-2 Gundam (fully armed)": "Mobile Suit Gundam (Japanese anime): a giant robot", "The Hoba meteorite (biggest ever found)": "Real: a meteorite", "A Scorpion tank (Halo)": "Halo (Xbox video games): a tank", "Argentinosaurus (biggest dinosaur)": "Real: a dinosaur", "The Ares IV (Star Trek: Voyager)": "Star Trek: Voyager (TV): a spaceship", "Megalodon": "Real: a prehistoric shark", "The Tarrasque (D&D)": "Dungeons & Dragons (tabletop role-playing game): the most famous monster", "The Hogwarts Express (engine and tender)": "Real: the steam engine from the Harry Potter films", "A Pelican dropship (Halo)": "Halo (Xbox video games): a dropship", "A blue whale": "Real: an animal", "King Kong (Kong: Skull Island)": "King Kong (films): a giant ape", "Concorde at take-off": "Real: a supersonic airliner", "A Scarab (Halo 3)": "Halo (Xbox video games): a giant walking tank", "Thunderbird 2": "Thunderbirds (TV puppet series): a rescue aircraft", "The International Space Station": "Real: a space station", "Evangelion Unit-01": "Neon Genesis Evangelion (Japanese anime): a giant robot", "Gipsy Danger (Pacific Rim)": "Pacific Rim (film): a giant robot", "A Saturn V, fully fuelled": "Real: a Moon rocket", "Smaug's hoard": "The Hobbit (book and films): a dragon's treasure", "Every Concorde ever built (20)": "Real: a whole fleet of airliners", "Starship, fully fuelled": "Real: a SpaceX rocket", "Pando, the heaviest living thing": "Real: a forest that's one living thing", "Every DeLorean ever made (~9,000)": "Real: a whole car production run", "Every Saturn V ever launched (13)": "Real: a whole rocket programme", "A Typhoon-class submarine": "Real: a submarine", "The Titanic": "Real: a ship", "Godzilla (2014)": "Godzilla (films): a giant monster", "A Nimitz-class supercarrier": "Real: an aircraft carrier", "USS Enterprise (NCC-1701)": "Star Trek (TV and films): Kirk's starship", "All the gold ever mined": "Real: all the gold ever dug up", "Every Space Shuttle launch (135)": "Real: every Space Shuttle launch", "USS Defiant": "Star Trek: Deep Space Nine (TV): a warship", "USS Voyager": "Star Trek: Voyager (TV): a starship", "USS Enterprise-E": "Star Trek (films): Picard's second starship", "USS Enterprise-D": "Star Trek: The Next Generation (TV): Picard's starship", "The asteroid Bennu": "Real: an asteroid", "The UNSC Infinity (Halo)": "Halo (Xbox video games): a giant space carrier", "The Death Star": "Star Wars (films): a moon-sized space station"}; // what each one is, franchise first
 
-  var MS_TIERS = { Rep: ['Rep'], Set: ['Set'], Session: ['Session'], All: ['Lifetime', 'Lifer', 'Impossible'] };
+  // 2.41: two kinds of milestone. Strength: the "Rep" objects (up to the deadlift world record), earned on each exercise
+  // with one real rep. Volume: everything heavier, earned by your all-time total. The old set and session objects join the total.
+  MILESTONES.forEach(function (m) { if (m[1] === 'Set' || m[1] === 'Session') m[1] = 'Lifetime'; });
+  MILESTONES.sort(function (a, b) { return a[2] - b[2]; });
+  var LIFT_MS = MILESTONES.filter(function (m) { return m[1] === 'Rep'; });
+  var MS_TIERS = { Rep: ['Rep'], Set: [], Session: [], All: ['Lifetime', 'Lifer', 'Impossible'] };
   function msTierKey(t) { return t === 'Rep' || t === 'Set' || t === 'Session' ? t : 'All'; }
   // One rep's load: the bar with its plates, both dumbbells of a pair (per-side reps aren't doubled), never bodyweight
   function repKg(x, s) { return x && s.w > 0 && x.hold !== 'body' ? s.w * (x.hold === 'pair' ? 2 : 1) : 0; }
+  function liftKg(x, s, bw) { // one real rep, for lift milestones
+    if (!x || !(s.r > 0) || x.hold === 'body') return 0; // only weights you held: bodyweight moves count towards the total instead
+    return s.w > 0 ? s.w * (x.hold === 'pair' ? 2 : 1) : 0;
+  }
+  // "You just squatted Charizard": a verb from the exercise's name where there's an obvious one
+  function liftVerb(name) {
+    var n = name.toLowerCase(), V = [[/deadlift/, 'deadlifted'], [/squat/, 'squatted'], [/\brows?\b/, 'rowed'], [/press/, 'pressed'], [/curl/, 'curled'], [/shrug/, 'shrugged'], [/carry/, 'carried']];
+    for (var i = 0; i < V.length; i++) if (V[i][0].test(n)) return V[i][1];
+    return '';
+  }
+  function kgTxt(kg) { return numFmt(Math.round(kg * 10) / 10) + ' kg'; }
+  function liftSay(exName, m, onEx) { var v = liftVerb(exName); return v ? v.charAt(0).toUpperCase() + v.slice(1) + ' ' + msName(m[0]) : 'Repped ' + msName(m[0]) + (onEx ? ' on ' + exName.toLowerCase() : ''); }
+  function liftLead(exName) { return 'You just ' + (liftVerb(exName) || 'repped'); }
+  function repWt(x, s) { return x.hold === 'pair' ? '2 × ' + numFmt(s.w) + ' kg' : numFmt(s.w) + ' kg'; }
   function e1(w, r) { return w > 0 && r > 0 && r <= 15 ? w * (1 + r / 30) : null; } // Epley; rougher above 12 reps, unusable above 15
   function f1(v) { return (Math.round(v * 10) / 10).toFixed(1); }
   function fmtMass(t) {
@@ -1742,7 +1763,7 @@
   // Everything the Gym page shows, worked out from the history in one pass (oldest first)
   function gymStats() {
     var T = training(), EX = exMap(T), ws = T.workouts.slice().sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : (a.start || '') < (b.start || '') ? -1 : 1; });
-    var st = { total: 0, bodies: 0, bestRep: null, bestSet: null, bestSess: null, unlock: {}, unlockBy: {}, bw: {}, bwMs: {}, lvl: {}, series: {}, rec: {}, pr: {}, prCount: {}, weeks: {}, last: ws.length ? ws[ws.length - 1] : null, ws: ws, EX: EX };
+    var st = { total: 0, bodies: 0, bestRep: null, bestSet: null, bestSess: null, unlock: {}, unlockBy: {}, lift: {}, bw: {}, bwMs: {}, lvl: {}, series: {}, rec: {}, pr: {}, prCount: {}, weeks: {}, last: ws.length ? ws[ws.length - 1] : null, ws: ws, EX: EX };
     var run = {}, runB = st.repBest = {}; // runB: most reps by bodyweight exercise, band and added weight
     ws.forEach(function (w) {
       var kg = 0, prs = {}, bwW = bwOn(w.date), bwC = S.gymBody ? bwW : null, sessB = {};
@@ -1769,6 +1790,16 @@
           }
           if (k && (!st.bestSet || k > st.bestSet.kg)) st.bestSet = { kg: k, w: w, ex: e.ex, s: s };
           var rk = repKg(x, s); if (rk && (!st.bestRep || rk > st.bestRep.kg)) st.bestRep = { kg: rk, w: w, ex: e.ex, s: s };
+          var lk = w.partial ? 0 : liftKg(x, s, bwW);
+          if (lk) { // lift milestones: each exercise climbs its own ladder; the first to reach an object unlocks it
+            var LS = st.lift[e.ex] = st.lift[e.ex] || { best: 0, bw: null, s: null, w: null, got: {} };
+            if (lk > LS.best) { LS.best = lk; LS.s = s; LS.w = w; }
+            for (var mi = 0; mi < LIFT_MS.length && LIFT_MS[mi][2] * 1000 <= lk + 1e-6; mi++) {
+              var lm = LIFT_MS[mi][0]; if (LS.got[lm]) continue;
+              LS.got[lm] = { w: w, s: s, kg: lk };
+              if (!st.unlock[lm]) { st.unlock[lm] = w.date; st.unlockBy[lm] = { w: w, ex: e.ex, s: s, kg: lk }; }
+            }
+          }
           var v = x.hold === 'body' ? null : e1(s.w, s.r);
           if (v != null) {
             if (run[e.ex] && v > cur + 1e-9) prs[ei + '-' + si] = true;
@@ -1796,11 +1827,9 @@
       if (!st.bestSess || kg > st.bestSess.kg) st.bestSess = { kg: kg, w: w };
       var n = dn(w.date), mon = n - ((new Date(n * 864e5).getUTCDay() + 6) % 7);
       var wk = st.weeks[mon] = st.weeks[mon] || { t: 0, n: 0 }; wk.t += kg / 1000; wk.n++;
-      var vals = { Rep: st.bestRep ? st.bestRep.kg / 1000 : 0, Set: st.bestSet ? st.bestSet.kg / 1000 : 0, Session: st.bestSess.kg / 1000 };
-      MILESTONES.forEach(function (m) {
-        if (st.unlock[m[0]]) return;
-        var v = m[1] === 'Rep' ? vals.Rep : m[1] === 'Set' ? vals.Set : m[1] === 'Session' ? vals.Session : st.total;
-        if (v >= m[2]) { st.unlock[m[0]] = w.date; st.unlockBy[m[0]] = m[1] === 'Rep' ? st.bestRep : m[1] === 'Set' ? st.bestSet : { w: w }; }
+      MILESTONES.forEach(function (m) { // the all-time total ones
+        if (m[1] === 'Rep' || st.unlock[m[0]]) return;
+        if (st.total >= m[2]) { st.unlock[m[0]] = w.date; st.unlockBy[m[0]] = { w: w }; }
       });
     });
     MS_GOT = st.unlock;
@@ -1862,7 +1891,7 @@
     var c = myUnit(u); if (c) return '<b>' + esc(c.name) + '</b> · <span class="num">' + esc(fmtUnitKg(c.kg)) + '</span> each · your own unit' + (c.note ? '<br>' + esc(c.note) : '');
     if (u === 'body') return 'Each session measured against what you weighed that day. One of you today: <b class="num">' + f1(me) + ' kg</b>.';
     var m = MILESTONES.filter(function (q) { return q[0] === u; })[0], by = st.unlockBy[u], d = st.unlock[u];
-    var how = m[1] === 'Rep' ? 'in one rep' : m[1] === 'Set' ? 'in one set' : m[1] === 'Session' ? 'in one session' : 'all time';
+    var how = m[1] === 'Rep' ? (by && st.EX[by.ex] ? 'on ' + st.EX[by.ex].name.toLowerCase() : 'in one rep') : 'with your all-time total';
     return (MS_WHAT[u] ? '<span class="what">' + esc(MS_WHAT[u]) + '</span><br>' : '') + '<b>' + esc(msShort(u, true)) + '</b> · <span class="num">' + fmtMass(m[2]) + '</span> each · ' + esc(MS_INFO[u] || '') + '<br>Unlocked ' + fmtDay(d) + ', ' + how + '.';
   }
   function unitsCard() {
@@ -1990,6 +2019,13 @@
   }
   function nextUpCard(st) { // the next all-time mystery, in the same unit as the card above
     var sc = scope(st); if (sc.win !== 'all') return ''; // milestones count all time, so a period has no next up
+    if (sc.exf) {
+      var ln = liftNext(st, sc.exf); if (!ln) return '';
+      var kn = st.unlock[ln.m[0]];
+      return '<section class="card nextup"><div class="mhead"><span class="eyebrow ic-eb">' + I.barbell + 'Next lift achievement · ' + esc(sc.exName.toLowerCase()) + '</span><span class="hint num">' + Math.round(ln.pc * 100) + '%</span></div>' +
+        (kn ? '<p class="nu-name">' + esc(ln.m[0]) + '</p>' : '<p class="nu-name"><b class="mys">???</b> ' + esc(msClue(ln.m).charAt(0).toUpperCase() + msClue(ln.m).slice(1)) + '</p>') + progressBar(ln.pc, 0, 1) +
+        '<div class="pnext"><span><b class="num">' + kgTxt(ln.left * 1000) + ' to go</b> · best ' + kgTxt(ln.best) + '</span><span class="num nw">at ' + fmtMass(ln.m[2]) + '</span></div>' + (kn ? '<p class="hint">Already unlocked on another lift.</p>' : '') + '</section>';
+    }
     var total = sc.exf ? exLadder(st, sc.exf).best.All : st.total;
     var t = msTrack(MS_TIERS.All, total), p = t.passed, n = t.next, u = unitOf(st);
     if (!n) return '<section class="card nextup"><span class="eyebrow">Next up</span><p class="hint">You’ve lifted more than everything on the list.</p></section>';
@@ -1997,7 +2033,7 @@
     var amt = function (x) { return u === 'body' ? unitNum(x * 1000 / (bwNow() || 80)) + ' of you' : unitAmt(x, u, st); };
     var go = n[2] - total, at = u === 'body' ? unitNum(sc.bodies + go * 1000 / (bwNow() || 80)) + ' of you' : amt(n[2]); // own bodies: what you've done so far, plus the rest at today's weight
     if (at.length > 14) at = at.replace(/^([\d.,]+( million| billion)?).*$/, '$1'); // long names: just the number on the right
-    return '<section class="card nextup"><div class="mhead"><span class="eyebrow">Next up for your all-time ' + (sc.exf ? esc(sc.exName.toLowerCase()) + ' ' : '') + 'total</span><span class="hint num">' + Math.round(pc * 100) + '%</span></div>' +
+    return '<section class="card nextup"><div class="mhead"><span class="eyebrow ic-eb">' + I.stack + 'Next total achievement</span><span class="hint num">' + Math.round(pc * 100) + '%</span></div>' +
       (known ? '<p class="nu-name">' + esc(n[0]) + '</p>' : '<p class="nu-name"><b class="mys">???</b> ' + esc(msClue(n).charAt(0).toUpperCase() + msClue(n).slice(1)) + '</p>') + progressBar(total, from, n[2]) +
       '<div class="pnext"><span><b class="num">' + esc(amt(go)) + ' to go</b></span><span class="num nw">at ' + esc(at) + '</span></div></section>';
   }
@@ -2112,7 +2148,7 @@
     var lab = b.w.label ? esc(b.w.label) : '';
     if (m[1] === 'Rep' || m[1] === 'Set') {
       var x = st.EX[b.ex]; if (!x) return d + (lab ? ' · ' + lab : '');
-      var wt = numFmt(b.s.w) + ' kg' + (x.hold === 'pair' ? ' × 2' : '');
+      var wt = x.hold === 'body' ? kgTxt(b.kg) + ' with your bodyweight' : numFmt(b.s.w) + ' kg' + (x.hold === 'pair' ? ' × 2' : '');
       return d + (lab ? ' · ' + lab : '') + ' · ' + esc(x.name) + ' ' + wt + (m[1] === 'Set' ? ' × ' + b.s.r : '');
     }
     if (m[1] === 'Session') return d + ' · Session ' + lab + ' · ' + fmtMass(sessKg(b.w, st.EX) / 1000);
@@ -2126,8 +2162,8 @@
       if (w.partial) return;
       var es = w.entries.filter(function (e) { return e.ex === ex && e.sets.length; }); if (!es.length) return;
       if (!first) first = w;
-      var bw = bodyFor(w.date), r = 0, k = 0, t = 0;
-      es.forEach(function (e) { e.sets.forEach(function (q) { var sk = setKg(x, q, bw); r = Math.max(r, repKg(x, q) || 0); k = Math.max(k, sk); t += sk; }); });
+      var bw = bodyFor(w.date), bwL = bwOn(w.date), r = 0, k = 0, t = 0;
+      es.forEach(function (e) { e.sets.forEach(function (q) { var sk = setKg(x, q, bw); r = Math.max(r, liftKg(x, q, bwL) || 0); k = Math.max(k, sk); t += sk; }); });
       var now = { Rep: r / 1000, Set: k / 1000, Session: t / 1000, All: best.All + t / 1000 };
       Object.keys(now).forEach(function (key) {
         MILESTONES.forEach(function (m) { if (MS_TIERS[key].indexOf(m[1]) >= 0 && !passed[m[0]] && now[key] >= m[2] - 1e-9) passed[m[0]] = { w: w, v: now[key], key: key }; });
@@ -2138,6 +2174,15 @@
   }
   // Milestones a lift passed in this session that you'd already unlocked with another lift (shown on the Done screen)
   function sessionPassed(w, st, unl) {
+    var out = [];
+    w.entries.forEach(function (e) {
+      var LS = st.lift[e.ex]; if (!LS || out.some(function (q) { return q.ex === e.ex; })) return;
+      var top = null; LIFT_MS.forEach(function (m) { var g = LS.got[m[0]], b = st.unlockBy[m[0]]; if (g && g.w.id === w.id && b && b.w.id !== w.id) top = { ex: e.ex, m: m, key: 'Rep', g: g }; });
+      if (top) out.push(top);
+    });
+    return out;
+  }
+  function sessionPassedOld(w, st, unl) {
     var out = [], seen = {}, newNames = {}; unl.forEach(function (u) { newNames[u.title] = 1; });
     w.entries.forEach(function (e) {
       if (seen[e.ex] || !st.EX[e.ex]) return; seen[e.ex] = 1;
@@ -2150,7 +2195,9 @@
   }
   function exMilestones(st, exf, L, tab, ck, lk) {
     var x = st.EX[exf], n = x.name.toLowerCase(), val = L.best[tab];
-    var T = { Rep: ['One rep', 'The heaviest your ' + n + ' has lifted once.'], Set: ['One set', 'Your biggest single set of ' + n + ' (weight × reps).'], Session: ['One session', 'The most you’ve lifted on ' + n + ' in one session.'], All: ['All time', 'Everything you’ve lifted on ' + n + '.'] }[tab];
+    if (tab === 'Rep' && x.hold === 'body') return '<section class="card"><h2 class="section-title">Lifts · ' + esc(x.name) + '</h2><p class="hint">Lift achievements count weights you hold, so bodyweight moves don’t climb this ladder. ' + esc(x.name) + ' counts towards your Total' + (S.gymBody ? '.' : ' when “Count bodyweight exercises” is on in Settings.') + '</p></section>';
+    ck = tab === 'Rep' ? I.barbell : I.stack;
+    var T = { Rep: ['One rep', 'Each thing here unlocks for ' + n + ' with one real rep at its weight' + (x.hold === 'pair' ? ', counting both dumbbells' : '') + '.'], Set: ['One set', 'Your biggest single set of ' + n + ' (weight × reps).'], Session: ['One session', 'The most you’ve lifted on ' + n + ' in one session.'], All: ['All time', 'Everything you’ve lifted on ' + n + '.'] }[tab];
     var ms = MILESTONES.filter(function (m) { return MS_TIERS[tab].indexOf(m[1]) >= 0; }), got = ms.filter(function (m) { return L.passed[m[0]]; }).length;
     var h = '<section class="card"><div class="mhead"><h2 class="section-title">' + T[0] + ' · ' + esc(x.name) + '</h2><span class="hint num">' + got + ' of ' + ms.length + '</span></div><p class="hint">' + T[1] + ' Yours: <span class="nw">' + fmtMass(val) + '.</span></p><div class="mlist">';
     var shown = 0, prev = null;
@@ -2168,18 +2215,59 @@
   function exPickBtn(st, exf) {
     return '<button type="button" class="pick small' + (exf ? ' on' : '') + '" data-act="bestEx" aria-label="Exercise: ' + (exf ? esc(st.EX[exf].name) : 'all exercises') + '. Change"><span>' + (exf ? esc(st.EX[exf].name) : 'All exercises') + '</span>' + I.down + '</button>';
   }
+
+  // Lift milestones across all your exercises: each object with the lifts that have done it, then the next one
+  function liftNext(st, ex) {
+    var LS = st.lift[ex]; if (!LS) return null;
+    var m = LIFT_MS.filter(function (q) { return !LS.got[q[0]]; })[0]; if (!m) return null;
+    var prev = null; LIFT_MS.forEach(function (q) { if (LS.got[q[0]] && q[2] < m[2]) prev = q; });
+    var from = prev ? prev[2] * 1000 : 0, to = m[2] * 1000;
+    return { ex: ex, m: m, left: (to - LS.best) / 1000, pc: Math.max(0, Math.min(1, (LS.best - from) / (to - from))), best: LS.best };
+  }
+  function liftMilestones(st, ck, lk) {
+    var exs = Object.keys(st.lift).filter(function (id) { return st.EX[id]; });
+    var got = LIFT_MS.filter(function (m) { return st.unlock[m[0]]; });
+    var h = '<section class="card"><div class="mhead"><h2 class="section-title">Lifts</h2><span class="hint num">' + got.length + ' of ' + LIFT_MS.length + '</span></div>' +
+      '<p class="hint">Each one unlocks on an exercise with one real rep at its weight. Every exercise climbs its own ladder, so the same thing can be earned again on each lift. Only weights you hold count; a pair of dumbbells counts both. Bodyweight moves count towards your Total instead.</p><div class="mlist">';
+    got.forEach(function (m) {
+      var who = exs.filter(function (id) { return st.lift[id].got[m[0]]; }).sort(function (a, b) { var A = st.lift[a].got[m[0]].w, B = st.lift[b].got[m[0]].w; return A.date < B.date ? -1 : A.date > B.date ? 1 : 0; });
+      h += '<div class="mrow"><span class="mtick">' + I.barbell + '</span><span class="mtx"><b>' + esc(m[0]) + '</b>' + whatLine(m[0]) +
+        '<span>First on ' + esc(st.EX[who[0]].name.toLowerCase()) + ', ' + fmtShort(st.lift[who[0]].got[m[0]].w.date) + (who.length > 1 ? ' · <b class="num">' + who.length + '</b> lifts so far' : '') + '</span></span><span class="mw num">' + fmtMass(m[2]) + '</span></div>';
+    });
+    // the next one nobody has lifted yet, with the lift closest to it
+    var nx = LIFT_MS.filter(function (m) { return !st.unlock[m[0]]; })[0];
+    if (nx) {
+      var close = null; exs.forEach(function (id) { var LS = st.lift[id]; if (!close || LS.best > close.best) close = { id: id, best: LS.best }; });
+      var prevG = got.length ? got[got.length - 1][2] * 1000 : 0, pc = close ? Math.max(0, Math.min(1, (close.best - prevG) / (nx[2] * 1000 - prevG))) : 0;
+      h += '<div class="mrow off mystery"><span class="mtick">' + lk + '</span><span class="mtx"><b>???</b><span>' + esc(msClue(nx).charAt(0).toUpperCase() + msClue(nx).slice(1)) + '</span>' +
+        '<span class="mbar" role="img" aria-label="' + Math.round(pc * 100) + '% of the way"><i style="width:' + (pc * 100).toFixed(1) + '%"></i></span>' +
+        '<span>' + (close ? 'Closest: ' + esc(st.EX[close.id].name.toLowerCase()) + ', ' + kgTxt(close.best) + ' · <span class="nw">' + kgTxt(nx[2] * 1000 - close.best) + ' to go</span>' : 'Log a set to start') + '</span></span><span class="mw num">' + fmtMass(nx[2]) + '</span></div>';
+      var left = LIFT_MS.length - got.length - 1; if (left > 0) h += '<p class="hint mmore">…and ' + left + ' more after that, each heavier</p>';
+    }
+    h += '</div></section>';
+    // each exercise's own ladder, in brief
+    var rows = exs.map(function (id) { return { id: id, n: Object.keys(st.lift[id].got).length, nx: liftNext(st, id), best: st.lift[id].best }; }).filter(function (r) { return r.n || r.nx; }).sort(function (a, b) { return b.best - a.best; });
+    var more = S.ui.liftAll ? 0 : Math.max(0, rows.length - 6); if (more) rows = rows.slice(0, 6);
+    if (rows.length) h += '<section class="card"><div class="mhead"><h2 class="section-title">By exercise</h2><span class="hint">heaviest rep</span></div><div class="lifted">' + rows.map(function (r) {
+      var nm = r.nx && st.unlock[r.nx.m[0]] ? esc(r.nx.m[0]) : r.nx ? '???' : '';
+      return '<button type="button" class="lrow2" data-act="bestExPick" data-v="' + esc(r.id) + '"><span class="ln"><b>' + esc(st.EX[r.id].name) + '</b><span class="hint">' + kgTxt(r.best) + ' · ' + r.n + ' unlocked' + (r.nx ? ' · next ' + nm + ' at ' + fmtMass(r.nx.m[2]) : '') + '</span></span>' +
+        (r.nx ? '<span class="mbar"><i style="width:' + (r.nx.pc * 100).toFixed(1) + '%"></i></span>' : '') + '</button>';
+    }).join('') + '</div>' + (more || S.ui.liftAll ? '<button type="button" class="linkbtn" data-act="liftAll">' + (more ? 'Show ' + more + ' more' : 'Show fewer') + '</button>' : '') + '<p class="hint">Tap an exercise to see its whole ladder.</p></section>';
+    return h;
+  }
   function viewMilestones(st, inline) {
     var ck = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>', lk = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="11" width="12" height="9" rx="2"/><path d="M9 11V8a3 3 0 0 1 6 0v3"/></svg>';
     var mc = msCounts(st);
     var exf = inline && S.ui.bestEx && st.EX[S.ui.bestEx] ? S.ui.bestEx : null, L = exf ? exLadder(st, exf) : null, xn = exf ? st.EX[exf].name : '';
-    var h = inline ? '<div class="gsec mshead"><span>Milestones</span><span class="hint">All time' + (exf ? ' · ' + esc(xn) : '') + '</span></div><p class="hint page-note">' + mc.got + ' of ' + mc.total + ' unlocked' + (exf ? ' with all your lifts. Showing how far your ' + esc(xn.toLowerCase()) + ' has got on the same lists.' : '.') + '</p>' : '<header class="head"><button type="button" class="iconbtn" data-act="closeSess" aria-label="Back">' + I.back + '</button><div class="head-titles grow"><span class="eyebrow">' + mc.got + ' of ' + mc.total + ' unlocked</span><h1 class="brand">Milestones</h1></div></header>';
-    var groups = [['One rep', 'Rep', st.bestRep ? st.bestRep.kg / 1000 : 0, 'The heaviest thing you’ve lifted once.'], ['One set', 'Set', st.bestSet ? st.bestSet.kg / 1000 : 0, 'The weight × reps of your biggest single set.'], ['One session', 'Session', st.bestSess ? st.bestSess.kg / 1000 : 0, 'Everything you lifted in your biggest session.'], ['All time', 'All', st.total, 'Everything you’ve ever lifted.']];
-    var tabs = [['Rep', 'Rep'], ['Set', 'Set'], ['Session', 'Session'], ['All', 'All time']];
-    if (mc.bigs.length) tabs.push(['Body', 'Strength']);
+    var h = inline ? '<div class="gsec mshead"><span>Achievements</span><span class="hint">All time' + (exf ? ' · ' + esc(xn) : '') + '</span></div><p class="hint page-note">' + mc.ach + ' of ' + MILESTONES.length + ' achievements' + (mc.lv ? ' · ' + mc.lv + ' levels' : '') + (exf ? ' with all your lifts. Showing how far your ' + esc(xn.toLowerCase()) + ' has got on the same lists.' : '.') + '</p>' : '<header class="head"><button type="button" class="iconbtn" data-act="closeSess" aria-label="Back">' + I.back + '</button><div class="head-titles grow"><span class="eyebrow">' + mc.ach + ' of ' + MILESTONES.length + ' unlocked</span><h1 class="brand">Achievements</h1></div></header>';
+    var groups = [['One rep', 'Rep', st.bestRep ? st.bestRep.kg / 1000 : 0, 'The heaviest thing you’ve lifted once.'], ['One set', 'Set', st.bestSet ? st.bestSet.kg / 1000 : 0, 'The weight × reps of your biggest single set.'], ['One session', 'Session', st.bestSess ? st.bestSess.kg / 1000 : 0, 'Everything you lifted in your biggest session.'], ['All-time total', 'All', st.total, 'Everything you’ve ever lifted' + (st.ws[0] ? ', since ' + fmtShort(st.ws[0].date) : '') + '.']];
+    var tabs = [['Rep', 'Lifts'], ['All', 'Total']];
+    if (mc.bigs.length) tabs.push(['Body', 'Levels']);
     var tab = S.ui.msTab && tabs.some(function (t) { return t[0] === S.ui.msTab; }) ? S.ui.msTab : 'Rep';
     h += '<div class="mtabs" role="tablist">' + tabs.map(function (t) { return '<button type="button" role="tab" aria-selected="' + (t[0] === tab) + '" class="' + (t[0] === tab ? 'on' : '') + '" data-act="msTab" data-v="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div>';
     if (tab === 'Body') { var bf = exf && bigOf(exf, st.EX[exf]); return h + bodyMilestones(st, bf ? [bf] : mc.bigs); }
     if (exf) return h + exMilestones(st, exf, L, tab, ck, lk);
+    if (tab === 'Rep') return h + liftMilestones(st, ck, lk);
     groups.filter(function (g) { return g[1] === tab; }).forEach(function (g) {
       var ms = MILESTONES.filter(function (m) { return MS_TIERS[g[1]].indexOf(m[1]) >= 0; }), got = ms.filter(function (m) { return st.unlock[m[0]]; }).length, locked = 0;
       h += '<section class="card"><div class="mhead"><h2 class="section-title">' + g[0] + '</h2><span class="hint num">' + got + ' of ' + ms.length + '</span></div><p class="hint">' + g[3] + ' Yours: <span class="nw">' + fmtMass(g[2]) + '.</span></p><div class="mlist">';
@@ -2191,7 +2279,7 @@
           h += '<div class="mrow off mystery"><span class="mtick">' + lk + '</span><span class="mtx"><b>???</b><span>' + esc(msClue(m).charAt(0).toUpperCase() + msClue(m).slice(1)) + '</span>' +
             '<span class="mbar" role="img" aria-label="' + Math.round(pc * 100) + '% of the way"><i style="width:' + (pc * 100).toFixed(1) + '%"></i></span>' +
             '<span><b class="num">' + Math.round(pc * 100) + '%</b> · <span class="nw">' + fmtMass(m[2] - g[2]) + ' to go</span>' + '</span></span><span class="mw num">' + fmtMass(m[2]) + '</span></div>'; return; }
-        h += '<div class="mrow' + (u ? '' : ' off') + '"><span class="mtick">' + (u ? ck : lk) + '</span><span class="mtx"><b>' + esc(m[0]) + '</b>' + whatLine(m[0]) + '<span>' + (u ? unlockLine(m, st) : fmtMass(m[2] - g[2]) + ' to go') + '</span></span><span class="mw num">' + fmtMass(m[2]) + '</span></div>';
+        h += '<div class="mrow' + (u ? '' : ' off') + '"><span class="mtick">' + (u ? I.stack : lk) + '</span><span class="mtx"><b>' + esc(m[0]) + '</b>' + whatLine(m[0]) + '<span>' + (u ? unlockLine(m, st) : fmtMass(m[2] - g[2]) + ' to go') + '</span></span><span class="mw num">' + fmtMass(m[2]) + '</span></div>';
       });
       var left = ms.length - got - 1; if (left > 0) h += '<p class="hint mmore">…and ' + left + ' more after that, each heavier</p>';
       h += '</div></section>';
@@ -2368,12 +2456,12 @@
     h += '<div class="counts"><div><span>Sessions</span><b class="num">' + r.n + '</b></div><div><span>Sets</span><b class="num">' + r.sets + '</b></div><div><span>Reps</span><b class="num">' + r.reps.toLocaleString('en-GB') + '</b></div><div><span>PRs</span><b class="num">' + r.prs + '</b></div></div>';
     return h + msLink(st) + '</section>';
   }
-  function msLink(st) { if (S.ui.gymTab === 'trophies') return ''; var mc = msCounts(st); return '<button type="button" class="msbtn" data-act="openMs"><span>Milestones</span><span class="hint num">' + mc.got + ' of ' + mc.total + ' unlocked</span>' + I.fwd + '</button>'; }
+  function msLink(st) { if (S.ui.gymTab === 'trophies') return ''; var mc = msCounts(st); return '<button type="button" class="msbtn" data-act="openMs"><span>Achievements</span><span class="hint num">' + mc.ach + ' of ' + MILESTONES.length + ' unlocked</span>' + I.fwd + '</button>'; }
   function msCounts(st) {
     var bigs = Object.keys(BIG).filter(function (b) { return Object.keys(st.EX).some(function (id) { return bigOf(id, st.EX[id]) === b; }); });
-    var got = Object.keys(st.unlock).length;
+    var got = Object.keys(st.unlock).length, ach = got;
     bigs.forEach(function (b) { if (st.bwMs[b]) got += Object.keys(st.bwMs[b].unlock).length; if (stdOn() && st.lvl[b]) got += Object.keys(st.lvl[b].unlock).length; });
-    return { got: got, total: MILESTONES.length + bigs.length * (BW_STEPS.length + (stdOn() ? 5 : 0)), bigs: bigs };
+    return { got: got, ach: ach, lv: got - ach, total: MILESTONES.length + bigs.length * (BW_STEPS.length + (stdOn() ? 5 : 0)), bigs: bigs };
   }
   function levelMilestones(st, bigs, now) {
     var ck = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>', lk = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="11" width="12" height="9" rx="2"/><path d="M9 11V8a3 3 0 0 1 6 0v3"/></svg>';
@@ -2473,13 +2561,14 @@
   }
   function teaserLine(st) {
     var vals = { Rep: st.bestRep ? st.bestRep.kg / 1000 : 0, Set: st.bestSet ? st.bestSet.kg / 1000 : 0, Session: st.bestSess ? st.bestSess.kg / 1000 : 0, All: st.total };
-    var best = null, bk = null; Object.keys(vals).forEach(function (k) { var n = msNext(st, k, vals[k]); if (n && (!best || n.pc > best.pc)) { best = n; bk = k; } });
+    // the nearest finish line: on any exercise's lift ladder, or your all-time total
+    var best = msNext(st, 'All', st.total), name = 'your all-time total', have = 'Lifted ' + fmtMass(st.total);
+    Object.keys(st.lift).forEach(function (id) { var n = liftNext(st, id), x = st.EX[id]; if (n && x && (!best || n.pc > best.pc)) { best = n; name = x.name.toLowerCase(); have = 'Best ' + x.name.toLowerCase() + ' ' + kgTxt(n.best); n.lift = 1; } });
     if (!best) return '';
-    // say which race this is: one rep, one set, one session or everything you've lifted
-    var kind = { Rep: ['in one rep', 'Heaviest rep'], Set: ['in one set', 'Best set'], Session: ['in one session', 'Best session'], All: ['all time', 'Lifted'] }[bk];
-    return '<button type="button" class="card teaser" data-act="gymTab" data-v="trophies"><span class="tz-top"><span class="eyebrow">Closest unlock · ' + kind[0] + '</span>' + I.fwd + '</span>' +
-      '<span class="tz-name"><b class="mys">???</b> ' + esc(msClue(best.m)) + '</span><span class="mbar"><i style="width:' + (best.pc * 100).toFixed(1) + '%"></i></span>' +
-      '<span class="hint"><b class="num">' + Math.round(best.pc * 100) + '%</b> · ' + kind[1] + ' ' + fmtMass(vals[bk]) + ' · ' + fmtMass(best.left) + ' to go</span></button>';
+    var known = st.unlock[best.m[0]];
+    return '<button type="button" class="card teaser" data-act="gymTab" data-v="trophies"><span class="tz-top"><span class="eyebrow ic-eb">' + (best.lift ? I.barbell : I.stack) + 'Closest achievement · ' + esc(name) + '</span>' + I.fwd + '</span>' +
+      '<span class="tz-name">' + (known ? esc(best.m[0]) : '<b class="mys">???</b> ' + esc(msClue(best.m))) + '</span><span class="mbar"><i style="width:' + (best.pc * 100).toFixed(1) + '%"></i></span>' +
+      '<span class="hint"><b class="num">' + Math.round(best.pc * 100) + '%</b> · ' + have + ' · ' + (best.lift ? kgTxt(best.left * 1000) : fmtMass(best.left)) + ' to go</span></button>';
   }
   function lastSessCard(st, ws) {
     var w = ws[0]; if (!w) return '';
@@ -2864,14 +2953,17 @@
     var out = [], mine = function (o) { return o && o.w && o.w.id === w.id; };
     MILESTONES.forEach(function (m) {
       var b = st.unlockBy[m[0]]; if (st.unlock[m[0]] !== w.date || !mine(b)) return;
-      var tier = m[1] === 'Rep' ? 'one rep' : m[1] === 'Set' ? 'one set' : m[1] === 'Session' ? 'this session' : 'all time';
+      var bx = m[1] === 'Rep' && b.ex && st.EX[b.ex], first = st.ws[0], tier = 'Total';
+      if (bx) { var nl = LIFT_MS[LIFT_MS.indexOf(m) + 1];
+        out.push({ ic: 'barbell', tag: 'Lift', unit: m[0], what: MS_WHAT[m[0]] || '', kick: 'Achievement unlocked · ' + bx.name, lead: liftLead(bx.name), title: m[0], facts: [[msShort(m[0], true), kgTxt(m[2] * 1000)], ['Your rep', repWt(bx, b.s)]], sub: '', next: nl ? 'Next on ' + bx.name.toLowerCase() + ': ' + msClue(nl) + ', at ' + fmtMass(nl[2]) + '.' : '', nt: nl && nl[0], line: 'Lift · ' + liftSay(bx.name, m, true) + ' · ' + repWt(bx, b.s), ex: bx.name });
+        return; }
       var nx = msTrack(MS_TIERS[msTierKey(m[1])], m[2] + 1e-9).next;
-      out.push({ ic: 'trophy', unit: m[0], what: MS_WHAT[m[0]] || '', kick: 'Milestone unlocked · ' + tier, title: m[0], sub: 'That’s ' + fmtMass(m[2]) + '.', next: nx ? 'Next: ' + msClue(nx) + ', at ' + fmtMass(nx[2]) + '.' : '', nt: nx && nx[0], line: tier.charAt(0).toUpperCase() + tier.slice(1) + ' · ' + fmtMass(m[2]) });
+      out.push({ ic: 'stack', tag: 'Total', unit: m[0], what: MS_WHAT[m[0]] || '', kick: 'Achievement unlocked · Total lifted', ex: 'Total lifted' + (first ? ' since ' + fmtShort(first.date) : ''), lead: 'You’ve now lifted more than', title: m[0], facts: [[msShort(m[0], true), fmtMass(m[2])], ['Your total', fmtMass(st.total)]], sub: '', next: nx ? 'Next: ' + msClue(nx) + ', at ' + fmtMass(nx[2]) + '.' : '', nt: nx && nx[0], line: 'Total · ' + fmtMass(m[2]) + (first ? ' lifted since ' + fmtShort(first.date) : '') });
     });
     Object.keys(st.bwMs).forEach(function (b) {
       var A = st.bwMs[b].unlock;
       BW_STEPS.forEach(function (k) { if (!mine(A[k])) return; var nk = BW_STEPS[BW_STEPS.indexOf(k) + 1];
-        out.push({ ic: 'medal', kick: 'Milestone unlocked · × bodyweight', title: bwTitle(k, b), sub: numFmt(A[k].s.w) + ' kg on the bar at ' + f1(A[k].bw) + ' kg' + (A[k].s.at ? ' · ' + hm(A[k].s.at) : '') + '.', next: nk ? 'Next: ' + bwStep(nk) + ', ' + f1(nk * A[k].bw) + ' kg.' : '', nt: nk && bwTitle(nk, b), line: '× bodyweight · ' + numFmt(A[k].s.w) + ' kg at ' + f1(A[k].bw) + ' kg' });
+        out.push({ ic: 'medal', kick: 'Level up · × bodyweight', title: bwTitle(k, b), sub: numFmt(A[k].s.w) + ' kg on the bar at ' + f1(A[k].bw) + ' kg' + (A[k].s.at ? ' · ' + hm(A[k].s.at) : '') + '.', next: nk ? 'Next: ' + bwStep(nk) + ', ' + f1(nk * A[k].bw) + ' kg.' : '', nt: nk && bwTitle(nk, b), line: '× bodyweight · ' + numFmt(A[k].s.w) + ' kg at ' + f1(A[k].bw) + ' kg' });
       });
     });
     Object.keys(st.lvl).forEach(function (b) {
@@ -2886,8 +2978,20 @@
   }
   function revealCard(list, i) {
     var u = list[i];
+    if (u.tag) { // achievements: LIFT or TOTAL inside the icon; "You just squatted Blastoise", balanced so the name never sits alone
+      var un = u.unit && (isGroup(u.unit) ? msName(u.unit) : unitNoun(u.unit));
+      return '<div class="reveal" data-act="revealNext" role="dialog" aria-modal="true" aria-label="Achievement unlocked"><div class="rc ach"><button type="button" class="x" data-act="revealClose" aria-label="Close">✕</button>' +
+        '<div class="badgei t-' + u.tag.toLowerCase() + '">' + I[u.ic] + '<b>' + esc(u.tag) + '</b></div><span class="ex">' + esc(u.ex || '') + '</span>' +
+        '<h2>' + esc(u.lead) + (/ /.test(u.title) ? ' ' : '\u00a0') + '<em>' + esc(msName(u.title)) + '</em></h2>' + (u.what ? '<p class="what">' + esc(u.what) + '</p>' : '') +
+        '<div class="facts">' + u.facts.map(function (f) { return '<span><i>' + esc(f[0]) + '</i><b class="num">' + esc(f[1]) + '</b></span>'; }).join('') + '</div>' +
+        (u.unit ? (S.ui.allUnit === u.unit ? '<p class="ulink">✓ Trophies counts in ' + esc(un) + '</p>' : '<button type="button" class="ulink" data-act="useUnit" data-v="' + esc(u.unit) + '">New unit unlocked: count in ' + esc(un) + ' ›</button>') : '') + '</div>' +
+        (list.length > 1 ? '<div class="dots">' + list.map(function (_, k) { return '<i' + (k === i ? ' class="on"' : '') + '></i>'; }).join('') + '</div>' : '') +
+        '<button type="button" class="btn" data-act="revealNext">' + (i < list.length - 1 ? 'Next' : 'See your session') + '</button>' +
+        (list.length > 1 ? '<span class="hint">' + (i + 1) + ' of ' + list.length + ' · tap anywhere for the next</span>' : '') + '</div>';
+    }
     return '<div class="reveal" data-act="revealNext" role="dialog" aria-modal="true" aria-label="Unlocked this session"><div class="rc"><button type="button" class="x" data-act="revealClose" aria-label="Close">✕</button>' +
-      '<div class="big">' + I[u.ic] + '</div><span class="k">' + esc(u.kick) + '</span><h2>' + esc(u.title) + '</h2>' + (u.what ? '<p class="what">' + esc(u.what) + '</p>' : '') + '<p>' + esc(u.sub) + '</p>' + (u.next ? '<p class="hint">' + esc(u.next) + '</p>' : '') + (u.unit ? '<div class="newunit"><span class="k">New unit unlocked</span><span>Count your lifting in ' + esc(isGroup(u.unit) ? msName(u.unit) : unitNoun(u.unit)) + '. So far you’ve lifted <b class="num">' + esc(unitAmt(gymStats().total, u.unit)) + '</b>.</span>' + (S.ui.allUnit === u.unit ? '<span class="used">✓ Trophies now counts in these</span>' : '<button type="button" class="linkbtn" data-act="useUnit" data-v="' + esc(u.unit) + '">Count in these on Trophies</button>') + '</div>' : '') + '</div>' +
+      '<div class="big' + (u.tag ? ' t-' + u.tag.toLowerCase() : '') + '">' + I[u.ic] + '</div>' + (u.tag ? '<span class="k">' + esc(u.kick.split(' · ')[0]) + '</span><span class="kx"><b class="tagp">' + esc(u.tag) + '</b>' + esc(u.kick.split(' · ').slice(1).join(' · ')) + '</span>' : '<span class="k">' + esc(u.kick) + '</span>') + (u.lead ? '<p class="lead">' + esc(u.lead) + '</p>' : '') + '<h2>' + esc(u.title) + '</h2>' + (u.what ? '<p class="what">' + esc(u.what) + '</p>' : '') +
+      (u.facts ? '<div class="facts">' + u.facts.map(function (f) { return '<span><i>' + esc(f[0]) + '</i><b class="num">' + esc(f[1]) + '</b></span>'; }).join('') + '</div>' : '') + (u.sub ? '<p>' + esc(u.sub) + '</p>' : '') + (u.next ? '<p class="hint">' + esc(u.next) + '</p>' : '') + (u.unit ? '<div class="newunit"><span class="k">New unit unlocked</span><span>Count your lifting in ' + esc(isGroup(u.unit) ? msName(u.unit) : unitNoun(u.unit)) + '. So far you’ve lifted <b class="num">' + esc(unitAmt(gymStats().total, u.unit)) + '</b>.</span>' + (S.ui.allUnit === u.unit ? '<span class="used">✓ Trophies now counts in these</span>' : '<button type="button" class="linkbtn" data-act="useUnit" data-v="' + esc(u.unit) + '">Count in these on Trophies</button>') + '</div>' : '') + '</div>' +
       (list.length > 1 ? '<div class="dots">' + list.map(function (_, k) { return '<i' + (k === i ? ' class="on"' : '') + '></i>'; }).join('') + '</div>' : '') +
       '<button type="button" class="btn" data-act="revealNext">' + (i < list.length - 1 ? 'Next' : 'See your session') + '</button>' +
       (list.length > 1 ? '<span class="hint">' + (i + 1) + ' of ' + list.length + ' · tap anywhere for the next</span>' : '') + '</div>';
@@ -3205,8 +3309,8 @@
     var KW = { Rep: 'Heaviest rep', Set: 'Biggest set', Session: 'Most in one session', All: 'All time on this lift' };
     if (got.length) h += '<section class="card"><div class="mhead"><h2 class="section-title">Unlocked ' + (w.date === todayISO() ? 'today' : 'this session') + '</h2><span class="hint">' + got.length + '</span></div><div class="unl">' +
       got.map(function (u) { return '<div><span class="ic">' + I[u.ic] + '</span><span class="t"><b>' + esc(u.title) + '</b><span>' + esc(u.line) + '</span></span></div>'; }).join('') + '</div></section>';
-    if (pas.length) h += '<section class="card"><div class="mhead"><h2 class="section-title">Your lifts passed</h2><span class="hint">milestones you already had</span></div><div class="unl">' +
-      pas.map(function (q) { return '<div><span class="ic ok">' + I.check + '</span><span class="t"><b>' + esc(st.EX[q.ex].name) + ' passed ' + esc(msName(msShort(q.m[0]))) + '</b><span>' + KW[q.key] + ' · ' + fmtMass(q.m[2]) + '</span></span></div>'; }).join('') + '</div></section>';
+    if (pas.length) h += '<section class="card"><div class="mhead"><h2 class="section-title">New on these lifts</h2><span class="hint">already unlocked elsewhere</span></div><div class="unl">' +
+      pas.map(function (q) { var b = st.unlockBy[q.m[0]], bx = b && st.EX[b.ex]; return '<div><span class="ic soft">' + I.barbell + '</span><span class="t"><b>' + esc(liftSay(st.EX[q.ex].name, q.m)) + '</b><span>' + esc(st.EX[q.ex].name) + ' · ' + repWt(st.EX[q.ex], q.g.s) + (bx ? ' · first on ' + esc(bx.name.toLowerCase()) + ', ' + fmtShort(b.w.date) : '') + '</span></span></div>'; }).join('') + '</div></section>';
     h += sessionStair(w, st);
     h += '<section class="card"><div class="mhead"><h2 class="section-title">How it felt</h2><span class="hint">optional</span></div><textarea class="setnote" data-change="sessNote" data-id="' + esc(w.id) + '" rows="3" placeholder="A note for the whole session">' + esc(w.note || '') + '</textarea></section>' +
       shareRow(w) + freeCard(w) + backupCard(w) + '<button type="button" class="btn" data-act="doneOk">Done</button>';
@@ -3275,6 +3379,8 @@
     setGym: function () { captureSetup(); form.gym = !form.gym; render(); var b = document.querySelector('.optin'); if (b) b.focus({ preventScroll: true }); },
     startSess: function (el) { startSession(el.dataset.v); },
     plans: function () { go('plans'); },
+    liftAll: function () { S.ui.liftAll = !S.ui.liftAll; save(); render(); },
+    bestExPick: function (el) { S.ui.bestEx = el.dataset.v; S.ui.msTab = 'Rep'; save(); render(); var t = document.querySelector('.scopebar'); if (t) t.scrollIntoView({ block: 'start' }); },
     planEdit: function (el) { S.ui.planEd = el.dataset.id; go('plan'); },
     planNew: function () {
       var T = training(), p = { id: newId('p-'), name: 'My plan', workouts: [{ id: 'A', name: 'Session A', title: '', slots: [] }] };
