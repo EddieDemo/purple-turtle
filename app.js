@@ -4,7 +4,7 @@
   'use strict';
 
   var KEY = 'purpleturtle.v1'; // kept from the app's old name so existing weigh-ins carry over
-  var VERSION = '2.41';
+  var VERSION = '2.42';
   var LB = 0.45359237;          // kg per lb
   var KCAL_PER_KG = 7700;       // approx. energy in 1 kg of body-weight change
   var ALPHA = 0.1;
@@ -2022,14 +2022,13 @@
     if (sc.exf) {
       var ln = liftNext(st, sc.exf); if (!ln) return '';
       var kn = st.unlock[ln.m[0]];
-      return '<section class="card nextup"><div class="mhead"><span class="eyebrow ic-eb">' + I.barbell + 'Next lift achievement · ' + esc(sc.exName.toLowerCase()) + '</span><span class="hint num">' + Math.round(ln.pc * 100) + '%</span></div>' +
-        (kn ? '<p class="nu-name">' + esc(ln.m[0]) + '</p>' : '<p class="nu-name"><b class="mys">???</b> ' + esc(msClue(ln.m).charAt(0).toUpperCase() + msClue(ln.m).slice(1)) + '</p>') + progressBar(ln.pc, 0, 1) +
-        '<div class="pnext"><span><b class="num">' + kgTxt(ln.left * 1000) + ' to go</b> · best ' + kgTxt(ln.best) + '</span><span class="num nw">at ' + fmtMass(ln.m[2]) + '</span></div>' + (kn ? '<p class="hint">Already unlocked on another lift.</p>' : '') + '</section>';
+      return '<section class="card nextup"><div class="mhead"><span class="eyebrow ic-eb">' + I.barbell + 'Next lift achievement · ' + esc(sc.exName.toLowerCase()) + '</span><span class="hint num">at ' + fmtMass(ln.m[2]) + '</span></div>' +
+        (kn ? '<p class="nu-name">' + esc(ln.m[0]) + '</p>' : '<p class="nu-name"><b class="mys">???</b> ' + esc(msClue(ln.m).charAt(0).toUpperCase() + msClue(ln.m).slice(1)) + '</p>') + '<p class="hint gapline">' + liftGap(st, sc.exf, ln.m[2] * 1000) + '</p>' + (kn ? '<p class="hint">Already unlocked on another lift.</p>' : '') + '</section>';
     }
     var total = sc.exf ? exLadder(st, sc.exf).best.All : st.total;
     var t = msTrack(MS_TIERS.All, total), p = t.passed, n = t.next, u = unitOf(st);
     if (!n) return '<section class="card nextup"><span class="eyebrow">Next up</span><p class="hint">You’ve lifted more than everything on the list.</p></section>';
-    var from = p ? p[2] : 0, pc = Math.max(0, Math.min(1, (total - from) / (n[2] - from))), known = sc.exf && st.unlock[n[0]];
+    var from = 0, pc = Math.max(0, Math.min(1, total / n[2])), known = sc.exf && st.unlock[n[0]];
     var amt = function (x) { return u === 'body' ? unitNum(x * 1000 / (bwNow() || 80)) + ' of you' : unitAmt(x, u, st); };
     var go = n[2] - total, at = u === 'body' ? unitNum(sc.bodies + go * 1000 / (bwNow() || 80)) + ' of you' : amt(n[2]); // own bodies: what you've done so far, plus the rest at today's weight
     if (at.length > 14) at = at.replace(/^([\d.,]+( million| billion)?).*$/, '$1'); // long names: just the number on the right
@@ -2203,11 +2202,12 @@
     var shown = 0, prev = null;
     ms.forEach(function (m) {
       var p = L.passed[m[0]];
-      if (p) { prev = m; h += '<div class="mrow"><span class="mtick">' + ck + '</span><span class="mtx"><b>' + esc(m[0]) + '</b>' + whatLine(m[0]) + '<span>' + fmtShort(p.w.date) + (p.w.label ? ' · ' + esc(p.w.label) : '') + '</span></span><span class="mw num">' + fmtMass(m[2]) + '</span></div>'; return; }
+      var tg = tab === 'Rep' ? 'button type="button" data-act="liftWho" data-v="' + esc(m[0]) + '"' : 'div', te = tab === 'Rep' ? 'button' : 'div';
+      if (p) { prev = m; h += '<' + tg + ' class="mrow' + (tab === 'Rep' ? ' tap' : '') + '"><span class="mtick">' + ck + '</span><span class="mtx"><b>' + esc(m[0]) + '</b>' + whatLine(m[0]) + '<span>' + fmtShort(p.w.date) + (p.w.label ? ' · ' + esc(p.w.label) : '') + '</span></span><span class="mw num">' + fmtMass(m[2]) + '</span></' + te + '>'; return; }
       if (shown++) return;
-      var from = prev ? prev[2] : 0, pc = Math.max(0, Math.min(1, (val - from) / (m[2] - from))), known = st.unlock[m[0]];
-      h += '<div class="mrow off mystery"><span class="mtick">' + lk + '</span><span class="mtx"><b' + (known ? ' class="known"' : '') + '>' + (known ? esc(m[0]) : '???') + '</b>' + (known ? whatLine(m[0]) + '<span>Already unlocked with another lift</span>' : '<span>' + esc(msClue(m).charAt(0).toUpperCase() + msClue(m).slice(1)) + '</span>') +
-        '<span class="mbar" role="img" aria-label="' + Math.round(pc * 100) + '% of the way"><i style="width:' + (pc * 100).toFixed(1) + '%"></i></span><span><b class="num">' + Math.round(pc * 100) + '%</b> · <span class="nw">' + fmtMass(m[2] - val) + ' to go</span></span></span><span class="mw num">' + fmtMass(m[2]) + '</span></div>';
+      var pc = Math.max(0, Math.min(1, val / m[2])), known = st.unlock[m[0]];
+      h += '<' + tg + ' class="mrow off mystery' + (tab === 'Rep' ? ' tap' : '') + '"><span class="mtick">' + lk + '</span><span class="mtx"><b' + (known ? ' class="known"' : '') + '>' + (known ? esc(m[0]) : '???') + '</b>' + (known ? whatLine(m[0]) + '<span>Already unlocked with another lift</span>' : '<span>' + esc(msClue(m).charAt(0).toUpperCase() + msClue(m).slice(1)) + '</span>') +
+        (tab === 'Rep' ? '<span>' + liftGap(st, exf, m[2] * 1000) + '</span>' : '<span class="mbar" role="img" aria-label="' + Math.round(pc * 100) + '% of the way"><i style="width:' + (pc * 100).toFixed(1) + '%"></i></span><span><b class="num">' + Math.round(pc * 100) + '%</b> · ' + fmtOf(val, m[2]) + ' · <span class="nw">' + fmtMass(m[2] - val) + ' to go</span></span>') + '</span><span class="mw num">' + fmtMass(m[2]) + '</span></' + te + '>';
     });
     var left = ms.length - got - 1; if (left > 0) h += '<p class="hint mmore">…and ' + left + ' more after that, each heavier</p>';
     return h + '</div></section>';
@@ -2217,31 +2217,37 @@
   }
 
   // Lift milestones across all your exercises: each object with the lifts that have done it, then the next one
+  function fmtOf(a, b) { var A = fmtMass(a), B = fmtMass(b); return (/ t$/.test(A) && / t$/.test(B) ? A.slice(0, -2) : A) + ' of ' + B; } // "58.8 of 60.0 t"
+  function exStep(ex) { // the weight step your plans use for this exercise
+    var st = 0; allPlans().forEach(function (p) { p.workouts.forEach(function (pw) { pw.slots.forEach(function (sl) { if (sl.ex === ex && sl.step > 0) st = st || sl.step; }); }); });
+    return st;
+  }
+  function liftGap(st, ex, toKg) { // "Best 60 kg · 10 kg to go · 4 weight jumps"
+    var LS = st.lift[ex], x = st.EX[ex], best = LS ? LS.best : 0, gap = Math.max(0, toKg - best), step = exStep(ex) * (x && x.hold === 'pair' ? 2 : 1), j = step ? Math.ceil(gap / step - 1e-9) : 0;
+    return 'Best ' + kgTxt(best) + ' · <b class="num">' + kgTxt(gap) + ' to go</b>' + (j ? ' · ' + j + ' weight jump' + (j === 1 ? '' : 's') : '');
+  }
   function liftNext(st, ex) {
     var LS = st.lift[ex]; if (!LS) return null;
     var m = LIFT_MS.filter(function (q) { return !LS.got[q[0]]; })[0]; if (!m) return null;
-    var prev = null; LIFT_MS.forEach(function (q) { if (LS.got[q[0]] && q[2] < m[2]) prev = q; });
-    var from = prev ? prev[2] * 1000 : 0, to = m[2] * 1000;
-    return { ex: ex, m: m, left: (to - LS.best) / 1000, pc: Math.max(0, Math.min(1, (LS.best - from) / (to - from))), best: LS.best };
+    var to = m[2] * 1000;
+    return { ex: ex, m: m, left: (to - LS.best) / 1000, pc: Math.max(0, Math.min(1, LS.best / to)), best: LS.best };
   }
   function liftMilestones(st, ck, lk) {
     var exs = Object.keys(st.lift).filter(function (id) { return st.EX[id]; });
     var got = LIFT_MS.filter(function (m) { return st.unlock[m[0]]; });
     var h = '<section class="card"><div class="mhead"><h2 class="section-title">Lifts</h2><span class="hint num">' + got.length + ' of ' + LIFT_MS.length + '</span></div>' +
-      '<p class="hint">Each one unlocks on an exercise with one real rep at its weight. Every exercise climbs its own ladder, so the same thing can be earned again on each lift. Only weights you hold count; a pair of dumbbells counts both. Bodyweight moves count towards your Total instead.</p><div class="mlist">';
+      '<p class="hint">One real rep at its weight unlocks it, on each exercise. <button type="button" class="linkbtn inline" data-act="liftHow">How these work</button></p><div class="mlist">';
     got.forEach(function (m) {
       var who = exs.filter(function (id) { return st.lift[id].got[m[0]]; }).sort(function (a, b) { var A = st.lift[a].got[m[0]].w, B = st.lift[b].got[m[0]].w; return A.date < B.date ? -1 : A.date > B.date ? 1 : 0; });
-      h += '<div class="mrow"><span class="mtick">' + I.barbell + '</span><span class="mtx"><b>' + esc(m[0]) + '</b>' + whatLine(m[0]) +
-        '<span>First on ' + esc(st.EX[who[0]].name.toLowerCase()) + ', ' + fmtShort(st.lift[who[0]].got[m[0]].w.date) + (who.length > 1 ? ' · <b class="num">' + who.length + '</b> lifts so far' : '') + '</span></span><span class="mw num">' + fmtMass(m[2]) + '</span></div>';
+      h += '<button type="button" class="mrow tap" data-act="liftWho" data-v="' + esc(m[0]) + '"><span class="mtick">' + I.barbell + '</span><span class="mtx"><b>' + esc(m[0]) + '</b>' + whatLine(m[0]) +
+        '<span>First on ' + esc(st.EX[who[0]].name.toLowerCase()) + ', ' + fmtShort(st.lift[who[0]].got[m[0]].w.date) + (who.length > 1 ? ' · <b class="num">' + who.length + '</b> lifts so far' : '') + '</span></span><span class="mw num">' + fmtMass(m[2]) + '</span></button>';
     });
     // the next one nobody has lifted yet, with the lift closest to it
     var nx = LIFT_MS.filter(function (m) { return !st.unlock[m[0]]; })[0];
     if (nx) {
       var close = null; exs.forEach(function (id) { var LS = st.lift[id]; if (!close || LS.best > close.best) close = { id: id, best: LS.best }; });
-      var prevG = got.length ? got[got.length - 1][2] * 1000 : 0, pc = close ? Math.max(0, Math.min(1, (close.best - prevG) / (nx[2] * 1000 - prevG))) : 0;
-      h += '<div class="mrow off mystery"><span class="mtick">' + lk + '</span><span class="mtx"><b>???</b><span>' + esc(msClue(nx).charAt(0).toUpperCase() + msClue(nx).slice(1)) + '</span>' +
-        '<span class="mbar" role="img" aria-label="' + Math.round(pc * 100) + '% of the way"><i style="width:' + (pc * 100).toFixed(1) + '%"></i></span>' +
-        '<span>' + (close ? 'Closest: ' + esc(st.EX[close.id].name.toLowerCase()) + ', ' + kgTxt(close.best) + ' · <span class="nw">' + kgTxt(nx[2] * 1000 - close.best) + ' to go</span>' : 'Log a set to start') + '</span></span><span class="mw num">' + fmtMass(nx[2]) + '</span></div>';
+      h += '<button type="button" class="mrow off mystery tap" data-act="liftWho" data-v="' + esc(nx[0]) + '"><span class="mtick">' + lk + '</span><span class="mtx"><b>???</b><span>' + esc(msClue(nx).charAt(0).toUpperCase() + msClue(nx).slice(1)) + '</span>' +
+        '<span>' + (close ? 'Closest: ' + esc(st.EX[close.id].name.toLowerCase()) + ' · ' + liftGap(st, close.id, nx[2] * 1000) : 'Log a set to start') + '</span></span><span class="mw num">' + fmtMass(nx[2]) + '</span></button>';
       var left = LIFT_MS.length - got.length - 1; if (left > 0) h += '<p class="hint mmore">…and ' + left + ' more after that, each heavier</p>';
     }
     h += '</div></section>';
@@ -2250,8 +2256,7 @@
     var more = S.ui.liftAll ? 0 : Math.max(0, rows.length - 6); if (more) rows = rows.slice(0, 6);
     if (rows.length) h += '<section class="card"><div class="mhead"><h2 class="section-title">By exercise</h2><span class="hint">heaviest rep</span></div><div class="lifted">' + rows.map(function (r) {
       var nm = r.nx && st.unlock[r.nx.m[0]] ? esc(r.nx.m[0]) : r.nx ? '???' : '';
-      return '<button type="button" class="lrow2" data-act="bestExPick" data-v="' + esc(r.id) + '"><span class="ln"><b>' + esc(st.EX[r.id].name) + '</b><span class="hint">' + kgTxt(r.best) + ' · ' + r.n + ' unlocked' + (r.nx ? ' · next ' + nm + ' at ' + fmtMass(r.nx.m[2]) : '') + '</span></span>' +
-        (r.nx ? '<span class="mbar"><i style="width:' + (r.nx.pc * 100).toFixed(1) + '%"></i></span>' : '') + '</button>';
+      return '<button type="button" class="lrow2" data-act="bestExPick" data-v="' + esc(r.id) + '"><span class="ln"><b>' + esc(st.EX[r.id].name) + '</b><span class="hint">' + r.n + ' unlocked' + (r.nx ? ' · next ' + nm + ' at ' + fmtMass(r.nx.m[2]) : '') + '</span><span class="hint">' + (r.nx ? liftGap(st, r.id, r.nx.m[2] * 1000) : 'Best ' + kgTxt(r.best) + ' · everything unlocked') + '</span></span></button>';
     }).join('') + '</div>' + (more || S.ui.liftAll ? '<button type="button" class="linkbtn" data-act="liftAll">' + (more ? 'Show ' + more + ' more' : 'Show fewer') + '</button>' : '') + '<p class="hint">Tap an exercise to see its whole ladder.</p></section>';
     return h;
   }
@@ -2274,11 +2279,10 @@
       ms.forEach(function (m) {
         var u = st.unlock[m[0]]; if (!u && ++locked > 1) return;
         if (!u) { // progress from the last one you passed in this list to this one, like a bar between levels
-          var prevM = null; ms.forEach(function (q) { if (q[2] < m[2] && q[2] <= g[2]) prevM = q; });
-          var from = prevM ? prevM[2] : 0, pc = Math.max(0, Math.min(1, (g[2] - from) / (m[2] - from)));
+          var pc = Math.max(0, Math.min(1, g[2] / m[2])); // from zero, so the percentage matches "X of Y"
           h += '<div class="mrow off mystery"><span class="mtick">' + lk + '</span><span class="mtx"><b>???</b><span>' + esc(msClue(m).charAt(0).toUpperCase() + msClue(m).slice(1)) + '</span>' +
             '<span class="mbar" role="img" aria-label="' + Math.round(pc * 100) + '% of the way"><i style="width:' + (pc * 100).toFixed(1) + '%"></i></span>' +
-            '<span><b class="num">' + Math.round(pc * 100) + '%</b> · <span class="nw">' + fmtMass(m[2] - g[2]) + ' to go</span>' + '</span></span><span class="mw num">' + fmtMass(m[2]) + '</span></div>'; return; }
+            '<span><b class="num">' + Math.round(pc * 100) + '%</b> · ' + fmtOf(g[2], m[2]) + ' · <span class="nw">' + fmtMass(m[2] - g[2]) + ' to go</span>' + '</span></span><span class="mw num">' + fmtMass(m[2]) + '</span></div>'; return; }
         h += '<div class="mrow' + (u ? '' : ' off') + '"><span class="mtick">' + (u ? I.stack : lk) + '</span><span class="mtx"><b>' + esc(m[0]) + '</b>' + whatLine(m[0]) + '<span>' + (u ? unlockLine(m, st) : fmtMass(m[2] - g[2]) + ' to go') + '</span></span><span class="mw num">' + fmtMass(m[2]) + '</span></div>';
       });
       var left = ms.length - got - 1; if (left > 0) h += '<p class="hint mmore">…and ' + left + ' more after that, each heavier</p>';
@@ -2555,20 +2559,18 @@
   function msNext(st, key, val) {
     var ms = MILESTONES.filter(function (m) { return MS_TIERS[key].indexOf(m[1]) >= 0; }).sort(function (a, b) { return a[2] - b[2]; });
     var m = ms.filter(function (q) { return !st.unlock[q[0]]; })[0]; if (!m) return null;
-    var prev = null; ms.forEach(function (q) { if (q[2] < m[2] && q[2] <= val) prev = q; });
-    var from = prev ? prev[2] : 0;
-    return { m: m, left: m[2] - val, pc: Math.max(0, Math.min(1, (val - from) / (m[2] - from))) };
+    return { m: m, left: m[2] - val, pc: Math.max(0, Math.min(1, val / m[2])) };
   }
   function teaserLine(st) {
     var vals = { Rep: st.bestRep ? st.bestRep.kg / 1000 : 0, Set: st.bestSet ? st.bestSet.kg / 1000 : 0, Session: st.bestSess ? st.bestSess.kg / 1000 : 0, All: st.total };
     // the nearest finish line: on any exercise's lift ladder, or your all-time total
-    var best = msNext(st, 'All', st.total), name = 'your all-time total', have = 'Lifted ' + fmtMass(st.total);
-    Object.keys(st.lift).forEach(function (id) { var n = liftNext(st, id), x = st.EX[id]; if (n && x && (!best || n.pc > best.pc)) { best = n; name = x.name.toLowerCase(); have = 'Best ' + x.name.toLowerCase() + ' ' + kgTxt(n.best); n.lift = 1; } });
+    var best = msNext(st, 'All', st.total), name = 'your all-time total', have = best ? fmtOf(st.total, best.m[2]) : '';
+    Object.keys(st.lift).forEach(function (id) { var n = liftNext(st, id), x = st.EX[id]; if (n && x && (!best || n.pc > best.pc)) { best = n; name = x.name.toLowerCase(); n.lift = id; } }); // pc: how much of its weight you've reached, so 60 of 70 kg beats 3 of 5 t
     if (!best) return '';
     var known = st.unlock[best.m[0]];
     return '<button type="button" class="card teaser" data-act="gymTab" data-v="trophies"><span class="tz-top"><span class="eyebrow ic-eb">' + (best.lift ? I.barbell : I.stack) + 'Closest achievement · ' + esc(name) + '</span>' + I.fwd + '</span>' +
-      '<span class="tz-name">' + (known ? esc(best.m[0]) : '<b class="mys">???</b> ' + esc(msClue(best.m))) + '</span><span class="mbar"><i style="width:' + (best.pc * 100).toFixed(1) + '%"></i></span>' +
-      '<span class="hint"><b class="num">' + Math.round(best.pc * 100) + '%</b> · ' + have + ' · ' + (best.lift ? kgTxt(best.left * 1000) : fmtMass(best.left)) + ' to go</span></button>';
+      '<span class="tz-name">' + (known ? esc(best.m[0]) : '<b class="mys">???</b> ' + esc(msClue(best.m))) + '</span>' + (best.lift ? '' : '<span class="mbar"><i style="width:' + (best.pc * 100).toFixed(1) + '%"></i></span>') +
+      '<span class="hint">' + (best.lift ? liftGap(st, best.lift, best.m[2] * 1000) : '<b class="num">' + Math.round(best.pc * 100) + '%</b> · ' + have + ' · ' + fmtMass(best.left) + ' to go') + '</span></button>';
   }
   function lastSessCard(st, ws) {
     var w = ws[0]; if (!w) return '';
@@ -3379,6 +3381,25 @@
     setGym: function () { captureSetup(); form.gym = !form.gym; render(); var b = document.querySelector('.optin'); if (b) b.focus({ preventScroll: true }); },
     startSess: function (el) { startSession(el.dataset.v); },
     plans: function () { go('plans'); },
+    liftHow: function () {
+      sheet('How lift achievements work', '<div class="explain"><p>Each one unlocks with one real rep at its weight. Estimated maxes don’t count.</p><p>Every exercise climbs its own ladder, so the same thing can be earned again on each lift: squat Charizard, then deadlift it, then maybe one day bench it.</p><p>Only weights you hold count. A pair of dumbbells counts both, so 2 × 22.5 kg is 45 kg. Bodyweight moves count towards your Total instead, when “Count bodyweight exercises” is on in Settings.</p><p>“Weight jumps” is how many of your plan’s weight steps it would take to get there.</p></div>', { list: true });
+    },
+    liftWho: function (el) {
+      var st = gymStats(), m = MILESTONES.filter(function (q) { return q[0] === el.dataset.v; })[0]; if (!m) return;
+      var known = st.unlock[m[0]], to = m[2] * 1000, ids = Object.keys(st.lift).filter(function (id) { return st.EX[id]; });
+      var did = ids.filter(function (id) { return st.lift[id].got[m[0]]; }).sort(function (a, b) { var A = st.lift[a].got[m[0]].w, B = st.lift[b].got[m[0]].w; return A.date < B.date ? -1 : A.date > B.date ? 1 : 0; });
+      var not = ids.filter(function (id) { return !st.lift[id].got[m[0]]; }).sort(function (a, b) { return st.lift[b].best - st.lift[a].best; });
+      var h = '<p class="hint who-what">' + (known ? esc(MS_WHAT[m[0]] || '') : esc(msClue(m).charAt(0).toUpperCase() + msClue(m).slice(1))) + ' · ' + fmtMass(m[2]) + '</p>';
+      if (did.length) h += '<p class="lbl who-h">Lifted on ' + plural(did.length, 'exercise') + '</p><div class="picklist whol">' + did.map(function (id, k) {
+        var g = st.lift[id].got[m[0]];
+        return '<button type="button" class="pickrow" data-pick="' + esc(id) + '"><span>' + esc(st.EX[id].name) + (k === 0 ? ' <i class="firsttag">first</i>' : '') + '</span><span class="hint">' + fmtShort(g.w.date) + (g.w.label ? ' · ' + esc(g.w.label) : '') + ' · ' + repWt(st.EX[id], g.s) + '</span></button>';
+      }).join('') + '</div>';
+      if (not.length) h += '<p class="lbl who-h">Not yet</p><div class="picklist whol">' + not.map(function (id) {
+        return '<button type="button" class="pickrow" data-pick="' + esc(id) + '"><span>' + esc(st.EX[id].name) + '</span><span class="hint">' + liftGap(st, id, to) + '</span></button>';
+      }).join('') + '</div>';
+      sheet(known ? m[0] : '???', h, { list: true, onPick: function (id) { S.ui.bestEx = id; S.ui.msTab = 'Rep'; save(); render(); var t = document.querySelector('.mtabs'); if (t) t.scrollIntoView({ block: 'start' }); } });
+      var sh = document.querySelector('.sheet-back:last-child .sheet'); if (sh) sh.scrollTop = 0; // open at the top, not at Cancel
+    },
     liftAll: function () { S.ui.liftAll = !S.ui.liftAll; save(); render(); },
     bestExPick: function (el) { S.ui.bestEx = el.dataset.v; S.ui.msTab = 'Rep'; save(); render(); var t = document.querySelector('.scopebar'); if (t) t.scrollIntoView({ block: 'start' }); },
     planEdit: function (el) { S.ui.planEd = el.dataset.id; go('plan'); },

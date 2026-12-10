@@ -1056,3 +1056,17 @@ p, li, .hint, .ghero-say, .mtx span, .explain, .newunit span, .alldone, .sheet-b
 .ach .facts b { font-size: 1.125rem; }
 .ach .ulink { margin-top: 14px; padding: 6px 0; border: none; background: none; font: inherit; font-size: var(--fs-small); font-weight: 600; color: var(--accent); }
 .ach p.ulink { color: var(--soft); }
+/* tap an achievement to see which lifts did it (2.42) */
+button.mrow { width: 100%; border: none; border-top: 1px solid var(--line); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.mlist > button.mrow:first-child { border-top: none; }
+button.mrow.mystery { border-top: none; }
+.who-what { margin: 0 0 var(--s2); }
+.who-h { margin: var(--s3) 0 var(--s1); }
+.firsttag { font-style: normal; font-size: 0.6875rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; padding: 2px 6px; border-radius: 5px; background: var(--tint); color: var(--tint-text); margin-left: 4px; vertical-align: 2px; }
+.gapline { margin: 6px 0 0; }
+.gapline b, .mtx b.num, .teaser .hint b { color: var(--text); }
+.mtx span b.num, .mtx span b { font: inherit; font-weight: 600; color: var(--text); }
+.whol .pickrow { flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; height: auto; min-height: 0; padding-top: 10px; padding-bottom: 10px; text-align: left; }
+.whol .pickrow .hint { text-align: left; }
+.sheet .who-h { margin: var(--s3) 0 0; }
+.picklist.whol { max-height: none; overflow: visible; }
