@@ -4,7 +4,7 @@
   'use strict';
 
   var KEY = 'purpleturtle.v1'; // kept from the app's old name so existing weigh-ins carry over
-  var VERSION = '2.42';
+  var VERSION = '2.43';
   var LB = 0.45359237;          // kg per lb
   var KCAL_PER_KG = 7700;       // approx. energy in 1 kg of body-weight change
   var ALPHA = 0.1;
@@ -265,9 +265,9 @@
   // A simple bottom sheet: an explanation ("Got it"), or a question with opts.ok / opts.onOk and a Cancel
   function sheet(title, html, opts) {
     var back = document.createElement('div'); back.className = 'sheet-back';
-    var btns = opts && opts.list ? '<button type="button" class="btn secondary" data-close>Cancel</button>' : opts ? '<div class="sheet-btns"><button type="button" class="btn" data-ok>' + esc(opts.ok) + '</button>' + (opts.alt ? '<button type="button" class="btn secondary' + (opts.altPlain ? '' : ' danger') + '" data-alt>' + esc(opts.alt) + '</button>' : '') + '<button type="button" class="btn secondary" data-close>Cancel</button></div>'
+    var btns = opts && opts.list ? '<button type="button" class="btn secondary" data-close>' + esc(opts.closeLabel || 'Cancel') + '</button>' : opts ? '<div class="sheet-btns"><button type="button" class="btn" data-ok>' + esc(opts.ok) + '</button>' + (opts.alt ? '<button type="button" class="btn secondary' + (opts.altPlain ? '' : ' danger') + '" data-alt>' + esc(opts.alt) + '</button>' : '') + '<button type="button" class="btn secondary" data-close>Cancel</button></div>'
       : '<button type="button" class="btn secondary" data-close>Got it</button>';
-    back.innerHTML = '<div class="sheet' + (opts ? ' ask' : '') + '" role="dialog" aria-modal="true" aria-label="' + esc(title) + '"><h2 class="sheet-title">' + esc(title) + '</h2><div class="sheet-body">' + html + '</div>' + btns + '</div>';
+    back.innerHTML = '<div class="sheet' + (opts ? ' ask' : '') + '" role="dialog" aria-modal="true" aria-label="' + esc(title) + '">' + (opts && opts.head ? opts.head : '<h2 class="sheet-title">' + esc(title) + '</h2>') + '<div class="sheet-body">' + html + '</div>' + btns + '</div>';
     function close() { back.classList.add('out'); setTimeout(function () { back.remove(); }, 200); }
     back.addEventListener('click', function (e) {
       var pk = e.target.closest('[data-pick]');
@@ -277,7 +277,8 @@
       else if (pk && opts && opts.onPick) { close(); opts.onPick(pk.getAttribute('data-pick')); }
     });
     tidyText(back); document.body.appendChild(back); requestAnimationFrame(function () { back.classList.add('in'); });
-    (back.querySelector('.pickrow.on') || back.querySelector(opts && !opts.list ? '[data-ok]' : '[data-close]')).focus();
+    (back.querySelector('.pickrow.on') || back.querySelector(opts && !opts.list ? '[data-ok]' : '[data-close]')).focus({ preventScroll: true }); // open at the top, not scrolled to the button
+    back.querySelector('.sheet').scrollTop = 0;
   }
   var toastT;
   function toast(m, kind) { var t = document.getElementById('toast'); t.textContent = m; t.className = 'toast' + (kind ? ' ' + kind : ''); t.hidden = false; clearTimeout(toastT); toastT = setTimeout(function () { t.hidden = true; }, 2400); }
@@ -2203,11 +2204,11 @@
     ms.forEach(function (m) {
       var p = L.passed[m[0]];
       var tg = tab === 'Rep' ? 'button type="button" data-act="liftWho" data-v="' + esc(m[0]) + '"' : 'div', te = tab === 'Rep' ? 'button' : 'div';
-      if (p) { prev = m; h += '<' + tg + ' class="mrow' + (tab === 'Rep' ? ' tap' : '') + '"><span class="mtick">' + ck + '</span><span class="mtx"><b>' + esc(m[0]) + '</b>' + whatLine(m[0]) + '<span>' + fmtShort(p.w.date) + (p.w.label ? ' · ' + esc(p.w.label) : '') + '</span></span><span class="mw num">' + fmtMass(m[2]) + '</span></' + te + '>'; return; }
+      if (p) { prev = m; h += '<' + tg + ' class="mrow' + (tab === 'Rep' ? ' tap' : '') + '"><span class="mtick">' + ck + '</span><span class="mtx"><b>' + esc(m[0]) + '</b>' + whatLine(m[0]) + '<span>' + fmtShort(p.w.date) + (p.w.label ? ' · ' + esc(p.w.label) : '') + '</span></span><span class="mw num">' + fmtMass(m[2]) + '</span>' + (tab === 'Rep' ? '<span class="chev">' + I.fwd + '</span>' : '') + '</' + te + '>'; return; }
       if (shown++) return;
       var pc = Math.max(0, Math.min(1, val / m[2])), known = st.unlock[m[0]];
       h += '<' + tg + ' class="mrow off mystery' + (tab === 'Rep' ? ' tap' : '') + '"><span class="mtick">' + lk + '</span><span class="mtx"><b' + (known ? ' class="known"' : '') + '>' + (known ? esc(m[0]) : '???') + '</b>' + (known ? whatLine(m[0]) + '<span>Already unlocked with another lift</span>' : '<span>' + esc(msClue(m).charAt(0).toUpperCase() + msClue(m).slice(1)) + '</span>') +
-        (tab === 'Rep' ? '<span>' + liftGap(st, exf, m[2] * 1000) + '</span>' : '<span class="mbar" role="img" aria-label="' + Math.round(pc * 100) + '% of the way"><i style="width:' + (pc * 100).toFixed(1) + '%"></i></span><span><b class="num">' + Math.round(pc * 100) + '%</b> · ' + fmtOf(val, m[2]) + ' · <span class="nw">' + fmtMass(m[2] - val) + ' to go</span></span>') + '</span><span class="mw num">' + fmtMass(m[2]) + '</span></' + te + '>';
+        (tab === 'Rep' ? '<span>' + liftGap(st, exf, m[2] * 1000) + '</span>' : '<span class="mbar" role="img" aria-label="' + Math.round(pc * 100) + '% of the way"><i style="width:' + (pc * 100).toFixed(1) + '%"></i></span><span><b class="num">' + Math.round(pc * 100) + '%</b> · ' + fmtOf(val, m[2]) + ' · <span class="nw">' + fmtMass(m[2] - val) + ' to go</span></span>') + '</span><span class="mw num">' + fmtMass(m[2]) + '</span>' + (tab === 'Rep' ? '<span class="chev">' + I.fwd + '</span>' : '') + '</' + te + '>';
     });
     var left = ms.length - got - 1; if (left > 0) h += '<p class="hint mmore">…and ' + left + ' more after that, each heavier</p>';
     return h + '</div></section>';
@@ -2240,14 +2241,14 @@
     got.forEach(function (m) {
       var who = exs.filter(function (id) { return st.lift[id].got[m[0]]; }).sort(function (a, b) { var A = st.lift[a].got[m[0]].w, B = st.lift[b].got[m[0]].w; return A.date < B.date ? -1 : A.date > B.date ? 1 : 0; });
       h += '<button type="button" class="mrow tap" data-act="liftWho" data-v="' + esc(m[0]) + '"><span class="mtick">' + I.barbell + '</span><span class="mtx"><b>' + esc(m[0]) + '</b>' + whatLine(m[0]) +
-        '<span>First on ' + esc(st.EX[who[0]].name.toLowerCase()) + ', ' + fmtShort(st.lift[who[0]].got[m[0]].w.date) + (who.length > 1 ? ' · <b class="num">' + who.length + '</b> lifts so far' : '') + '</span></span><span class="mw num">' + fmtMass(m[2]) + '</span></button>';
+        '<span>First on ' + esc(st.EX[who[0]].name.toLowerCase()) + ', ' + fmtShort(st.lift[who[0]].got[m[0]].w.date) + (who.length > 1 ? ' · <b class="num">' + who.length + '</b> lifts so far' : '') + '</span></span><span class="mw num">' + fmtMass(m[2]) + '</span><span class="chev">' + I.fwd + '</span></button>';
     });
     // the next one nobody has lifted yet, with the lift closest to it
     var nx = LIFT_MS.filter(function (m) { return !st.unlock[m[0]]; })[0];
     if (nx) {
       var close = null; exs.forEach(function (id) { var LS = st.lift[id]; if (!close || LS.best > close.best) close = { id: id, best: LS.best }; });
       h += '<button type="button" class="mrow off mystery tap" data-act="liftWho" data-v="' + esc(nx[0]) + '"><span class="mtick">' + lk + '</span><span class="mtx"><b>???</b><span>' + esc(msClue(nx).charAt(0).toUpperCase() + msClue(nx).slice(1)) + '</span>' +
-        '<span>' + (close ? 'Closest: ' + esc(st.EX[close.id].name.toLowerCase()) + ' · ' + liftGap(st, close.id, nx[2] * 1000) : 'Log a set to start') + '</span></span><span class="mw num">' + fmtMass(nx[2]) + '</span></button>';
+        '<span>' + (close ? 'Closest: ' + esc(st.EX[close.id].name.toLowerCase()) + ' · ' + liftGap(st, close.id, nx[2] * 1000) : 'Log a set to start') + '</span></span><span class="mw num">' + fmtMass(nx[2]) + '</span><span class="chev">' + I.fwd + '</span></button>';
       var left = LIFT_MS.length - got.length - 1; if (left > 0) h += '<p class="hint mmore">…and ' + left + ' more after that, each heavier</p>';
     }
     h += '</div></section>';
@@ -3387,18 +3388,22 @@
     liftWho: function (el) {
       var st = gymStats(), m = MILESTONES.filter(function (q) { return q[0] === el.dataset.v; })[0]; if (!m) return;
       var known = st.unlock[m[0]], to = m[2] * 1000, ids = Object.keys(st.lift).filter(function (id) { return st.EX[id]; });
-      var did = ids.filter(function (id) { return st.lift[id].got[m[0]]; }).sort(function (a, b) { var A = st.lift[a].got[m[0]].w, B = st.lift[b].got[m[0]].w; return A.date < B.date ? -1 : A.date > B.date ? 1 : 0; });
-      var not = ids.filter(function (id) { return !st.lift[id].got[m[0]]; }).sort(function (a, b) { return st.lift[b].best - st.lift[a].best; });
-      var h = '<p class="hint who-what">' + (known ? esc(MS_WHAT[m[0]] || '') : esc(msClue(m).charAt(0).toUpperCase() + msClue(m).slice(1))) + ' · ' + fmtMass(m[2]) + '</p>';
-      if (did.length) h += '<p class="lbl who-h">Lifted on ' + plural(did.length, 'exercise') + '</p><div class="picklist whol">' + did.map(function (id, k) {
-        var g = st.lift[id].got[m[0]];
-        return '<button type="button" class="pickrow" data-pick="' + esc(id) + '"><span>' + esc(st.EX[id].name) + (k === 0 ? ' <i class="firsttag">first</i>' : '') + '</span><span class="hint">' + fmtShort(g.w.date) + (g.w.label ? ' · ' + esc(g.w.label) : '') + ' · ' + repWt(st.EX[id], g.s) + '</span></button>';
-      }).join('') + '</div>';
-      if (not.length) h += '<p class="lbl who-h">Not yet</p><div class="picklist whol">' + not.map(function (id) {
-        return '<button type="button" class="pickrow" data-pick="' + esc(id) + '"><span>' + esc(st.EX[id].name) + '</span><span class="hint">' + liftGap(st, id, to) + '</span></button>';
-      }).join('') + '</div>';
-      sheet(known ? m[0] : '???', h, { list: true, onPick: function (id) { S.ui.bestEx = id; S.ui.msTab = 'Rep'; save(); render(); var t = document.querySelector('.mtabs'); if (t) t.scrollIntoView({ block: 'start' }); } });
-      var sh = document.querySelector('.sheet-back:last-child .sheet'); if (sh) sh.scrollTop = 0; // open at the top, not at Cancel
+      var did = ids.filter(function (id) { return st.lift[id].got[m[0]]; }).sort(function (a, b) { var A = st.lift[a].got[m[0]], B = st.lift[b].got[m[0]]; return A.w.date < B.w.date ? -1 : A.w.date > B.w.date ? 1 : (A.s.at || '') < (B.s.at || '') ? -1 : 1; });
+      var head = '<div class="ad-head"><div class="badgei ' + (known ? 't-lift' : 't-locked') + '">' + (known ? I.barbell + '<b>Lift</b>' : '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="11" width="12" height="9" rx="2"/><path d="M9 11V8a3 3 0 0 1 6 0v3"/></svg>') + '</div>' +
+        '<h2>' + (known ? esc(m[0]) : '???') + '</h2><p class="what">' + esc(known ? (MS_WHAT[m[0]] || '') : msClue(m).charAt(0).toUpperCase() + msClue(m).slice(1)) + '</p></div>';
+      var h;
+      if (did.length) {
+        h = '<div class="adfacts"><span><i>' + esc(known ? msShort(m[0], true) : 'Weight') + '</i><b class="num">' + kgTxt(to) + '</b></span><span><i>Lifted on</i><b class="num">' + plural(did.length, 'exercise') + '</b></span></div>' +
+          '<div class="ad-list">' + did.map(function (id, k) {
+            var g = st.lift[id].got[m[0]];
+            return '<button type="button" class="mrow tap" data-pick="' + esc(id) + '"><span class="mtick">' + I.barbell + '</span><span class="mtx"><b>' + esc(st.EX[id].name) + (k === 0 ? '<i class="firsttag">First</i>' : '') + '</b><span>' + fmtShort(g.w.date) + (g.w.label ? ' · ' + esc(g.w.label) : '') + ' · ' + repWt(st.EX[id], g.s) + '</span></span><span class="chev">' + I.fwd + '</span></button>';
+          }).join('') + '</div>';
+      } else { // nobody has lifted it yet: just the closest lift
+        var close = ids.filter(function (id) { return st.EX[id].hold !== 'body'; }).sort(function (a, b) { return st.lift[b].best - st.lift[a].best; })[0];
+        h = '<div class="adfacts"><span><i>Weight</i><b class="num">' + kgTxt(to) + '</b></span><span><i>Lifted on</i><b class="num">Nothing yet</b></span></div>' +
+          (close ? '<p class="ad-close">Closest: ' + esc(st.EX[close].name.toLowerCase()) + '<br>' + liftGap(st, close, to) + '</p>' : '');
+      }
+      sheet(known ? m[0] : 'Locked achievement', h, { list: true, closeLabel: 'Close', head: head, onPick: function (id) { S.ui.bestEx = id; S.ui.msTab = 'Rep'; save(); render(); var t = document.querySelector('.mtabs'); if (t) t.scrollIntoView({ block: 'start' }); } });
     },
     liftAll: function () { S.ui.liftAll = !S.ui.liftAll; save(); render(); },
     bestExPick: function (el) { S.ui.bestEx = el.dataset.v; S.ui.msTab = 'Rep'; save(); render(); var t = document.querySelector('.scopebar'); if (t) t.scrollIntoView({ block: 'start' }); },
